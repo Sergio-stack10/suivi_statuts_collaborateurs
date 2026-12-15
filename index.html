@@ -1,0 +1,1260 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suivi des statuts des collaborateurs</title>
+<meta name="description" content="Convertit une extraction d'activités en tableau de suivi des statuts des collaborateurs, directement dans le navigateur, et produit un classeur Excel.">
+<style>
+  :root {
+    --primaire: #1b2a4a;
+    --primaire-survol: #243762;
+    --primaire-clair: #d6e4f0;
+    --filet: #e9e9e8;
+    --bandeau: #f7f7f5;
+    --texte: #1b1b1b;
+    --texte-attenu: #6b6963;
+    --attention: #d4820a;
+    --attention-texte: #9a5600;
+    --attention-fond: #fff8ec;
+    --negatif: #c0392b;
+    --negatif-texte: #6b211a;
+    --negatif-fond: #fdf3f2;
+    --fond: #f4f5f7;
+    --carte: #ffffff;
+    --bordure: #dfe3e8;
+    --contour: #9db2cc;
+  }
+
+  * { box-sizing: border-box; }
+
+  [hidden] { display: none !important; }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: clamp(1rem, 0.95rem + 0.2vw, 1.0625rem);
+    line-height: 1.5;
+    color: var(--texte);
+    background: var(--fond);
+  }
+
+  .entete {
+    background: var(--primaire);
+    color: #fff;
+    padding: clamp(1.25rem, 4vw, 2.5rem) clamp(1rem, 4vw, 2rem);
+  }
+
+  .entete h1 {
+    margin: 0;
+    font-size: clamp(1.375rem, 1rem + 2.2vw, 2.25rem);
+    line-height: 1.2;
+  }
+
+  .entete p {
+    margin: 0.5rem 0 0;
+    max-width: 72ch;
+  }
+
+  main {
+    max-width: 96rem;
+    margin: 0 auto;
+    padding: clamp(1rem, 3vw, 2rem);
+    display: grid;
+    gap: 1.25rem;
+  }
+
+  .carte {
+    min-width: 0;
+    background: var(--carte);
+    border: 1px solid var(--bordure);
+    border-radius: 0.75rem;
+    padding: clamp(1rem, 3vw, 1.75rem);
+  }
+
+  .carte h2 {
+    margin: 0 0 1rem;
+    font-size: clamp(1.125rem, 1rem + 0.5vw, 1.375rem);
+    line-height: 1.3;
+    color: var(--primaire);
+  }
+
+  h3 {
+    margin: 0 0 0.75rem;
+    font-size: 1.0625rem;
+    color: var(--primaire);
+  }
+
+  /* --- 1. Dépôt du fichier -------------------------------------------------- */
+
+  .zone-depot {
+    display: block;
+    width: 100%;
+    border: 2px dashed var(--contour);
+    border-radius: 0.75rem;
+    padding: clamp(1.25rem, 4vw, 2.5rem) 1rem;
+    text-align: center;
+    background: #f8fafc;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    transition: border-color 0.15s, background-color 0.15s;
+  }
+
+  .zone-depot:hover,
+  .zone-depot:focus-visible,
+  .zone-depot.survol {
+    border-color: var(--primaire);
+    background: #eef3f9;
+  }
+
+  .zone-depot:focus-visible { outline: 3px solid var(--contour); outline-offset: 2px; }
+
+  .zone-depot svg {
+    width: 2.5rem;
+    height: 2.5rem;
+    color: var(--primaire);
+  }
+
+  .zone-depot p { margin: 0.5rem 0 0; }
+
+  .zone-depot .aide { color: var(--texte-attenu); font-size: 0.9375rem; }
+
+  .fichier-choisi {
+    margin: 0.75rem 0 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* --- 2. Réglages ---------------------------------------------------------- */
+
+  .reglages {
+    margin: 1.5rem 0 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+
+  .reglages legend {
+    padding: 0;
+    margin-bottom: 1rem;
+    font-size: clamp(1.125rem, 1rem + 0.5vw, 1.375rem);
+    font-weight: 600;
+    color: var(--primaire);
+  }
+
+  .champs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem 2rem;
+  }
+
+  .champ {
+    flex: 1 1 16rem;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .champ > label,
+  .champ > .libelle {
+    font-weight: 600;
+    font-size: 0.9375rem;
+  }
+
+  select {
+    font: inherit;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--contour);
+    border-radius: 0.5rem;
+    background: #fff;
+    color: var(--texte);
+    max-width: 100%;
+    min-height: 2.75rem;
+  }
+
+  select:focus-visible,
+  input:focus-visible {
+    outline: 3px solid var(--contour);
+    outline-offset: 1px;
+  }
+
+  .choix {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    min-height: 2.75rem;
+    align-items: center;
+  }
+
+  .choix label {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    cursor: pointer;
+  }
+
+  .choix input {
+    margin: 0;
+    width: 1.1rem;
+    height: 1.1rem;
+    accent-color: var(--primaire);
+    flex: none;
+  }
+
+  /* --- Messages d'état et d'erreur ------------------------------------------ */
+
+  .etat {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0;
+    padding: 0 0.25rem;
+    color: var(--texte-attenu);
+  }
+
+  .ventilateur {
+    display: none;
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    border: 3px solid var(--contour);
+    border-top-color: var(--primaire);
+    border-radius: 50%;
+    animation: tourner 0.9s linear infinite;
+  }
+
+  .etat.en-cours .ventilateur { display: inline-block; }
+
+  @keyframes tourner { to { transform: rotate(360deg); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ventilateur { animation-duration: 2.4s; }
+    .zone-depot { transition: none; }
+  }
+
+  .alerte {
+    border-left: 4px solid var(--negatif);
+    background: var(--negatif-fond);
+    color: var(--negatif-texte);
+    padding: 0.9rem 1.1rem;
+    border-radius: 0.5rem;
+    overflow-wrap: anywhere;
+  }
+
+  .alerte p { margin: 0; }
+
+  .alerte summary { color: var(--negatif-texte); }
+
+  .alerte pre {
+    margin: 0.5rem 0 0;
+    padding: 0.5rem 0.75rem;
+    max-height: 18rem;
+    overflow: auto;
+    background: #fff;
+    border: 1px solid #f0cbc5;
+    border-radius: 0.375rem;
+    font-size: 0.8125rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* --- 3. Résultats ---------------------------------------------------------- */
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.25rem;
+    margin: 0 0 1rem;
+  }
+
+  .bouton {
+    font: inherit;
+    font-weight: 600;
+    color: #fff;
+    background: var(--primaire);
+    border: 0;
+    border-radius: 0.5rem;
+    padding: 0.7rem 1.2rem;
+    min-height: 2.75rem;
+    cursor: pointer;
+  }
+
+  .bouton:hover:not(:disabled) { background: var(--primaire-survol); }
+  .bouton:disabled { opacity: 0.45; cursor: not-allowed; }
+  .bouton:focus-visible { outline: 3px solid var(--contour); outline-offset: 2px; }
+
+  .source {
+    color: var(--texte-attenu);
+    font-size: 0.9375rem;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+
+  .resume {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    gap: 0.75rem;
+    margin: 0 0 1.25rem;
+  }
+
+  .chiffre-carte {
+    background: #f8fafc;
+    border: 1px solid var(--bordure);
+    border-radius: 0.625rem;
+    padding: 0.75rem 1rem;
+    min-width: 0;
+  }
+
+  .chiffre-carte b {
+    display: block;
+    font-size: clamp(1.375rem, 1.1rem + 1vw, 1.875rem);
+    line-height: 1.25;
+    color: var(--primaire);
+    overflow-wrap: anywhere;
+  }
+
+  .chiffre-carte.attention b { color: var(--attention-texte); }
+
+  .chiffre-carte span { color: var(--texte-attenu); font-size: 0.875rem; }
+
+  .points {
+    margin: 0 0 1.25rem;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 0.6rem;
+  }
+
+  .point {
+    border-left: 4px solid var(--attention);
+    background: var(--attention-fond);
+    padding: 0.6rem 0.9rem;
+    border-radius: 0.375rem;
+    overflow-wrap: anywhere;
+  }
+
+  .point p { margin: 0.15rem 0 0; }
+  .point p:first-child { margin-top: 0; }
+  .point .precision { color: var(--texte-attenu); font-size: 0.9375rem; }
+
+  .point-aucun {
+    border-left-color: var(--positif, #1b7d46);
+    background: #f2f8f4;
+  }
+
+  details {
+    border: 1px solid var(--bordure);
+    border-radius: 0.625rem;
+    padding: 0.75rem 1rem;
+    margin: 0 0 1.25rem;
+    background: #fff;
+  }
+
+  summary { cursor: pointer; font-weight: 600; color: var(--primaire); }
+
+  .recherche {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin: 0 0 0.75rem;
+  }
+
+  .recherche label { font-weight: 600; font-size: 0.9375rem; }
+
+  .recherche input {
+    font: inherit;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--contour);
+    border-radius: 0.5rem;
+    flex: 1 1 14rem;
+    min-width: 0;
+    max-width: 28rem;
+  }
+
+  .compteur { color: var(--texte-attenu); font-size: 0.9375rem; }
+
+  /* --- Tableaux -------------------------------------------------------------- */
+
+  .tableau-defilant {
+    overflow: auto;
+    max-height: 70vh;
+    border: 1px solid var(--filet);
+    border-radius: 0.5rem;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  table.chiffres {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9375rem;
+  }
+
+  table.chiffres th,
+  table.chiffres td {
+    padding: 0.4rem 0.7rem;
+    border-bottom: 1px solid var(--filet);
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+
+  table.chiffres thead th {
+    background: var(--bandeau);
+    color: var(--texte);
+    font-weight: 600;
+  }
+
+  table.chiffres tbody th { font-weight: 400; color: var(--texte-attenu); }
+
+  table.suivi {
+    --decalage-colle: 0px;
+    border-collapse: separate;
+    border-spacing: 0;
+    white-space: nowrap;
+    font-size: 0.9375rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  table.suivi th,
+  table.suivi td {
+    padding: 0.45rem 0.7rem;
+    border-bottom: 1px solid var(--filet);
+    text-align: left;
+    vertical-align: top;
+    background: transparent;
+  }
+
+  table.suivi tr.alterne { background: var(--bandeau); }
+
+  table.suivi thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--primaire);
+    color: #fff;
+    font-weight: 600;
+  }
+
+  /* Colonne des noms (et colonne qui la précède sur grand écran) fixées lors du défilement. */
+  table.suivi .colle,
+  table.suivi .colle-avant {
+    position: sticky;
+    left: var(--decalage-colle);
+    z-index: 2;
+    background: #fff;
+    box-shadow: 1px 0 0 var(--filet), 0.4rem 0 0.6rem -0.4rem rgba(27, 42, 74, 0.35);
+  }
+
+  table.suivi .colle-avant { left: 0; }
+
+  table.suivi thead .colle,
+  table.suivi thead .colle-avant { z-index: 4; background: var(--primaire); }
+
+  table.suivi tr.alterne .colle,
+  table.suivi tr.alterne .colle-avant { background: var(--bandeau); }
+
+  table.suivi th.colle {
+    min-width: 9rem;
+    max-width: clamp(9rem, 42vw, 18rem);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  table.suivi th.duree,
+  table.suivi td.duree { text-align: right; }
+
+  table.suivi td.nulle { color: var(--texte-attenu); }
+
+  table.suivi td.signalee {
+    color: var(--attention-texte);
+    font-weight: 600;
+    text-decoration: underline dotted;
+  }
+
+  table.suivi th.total,
+  table.suivi td.total {
+    background: var(--primaire-clair);
+    color: var(--primaire);
+    font-weight: 600;
+  }
+
+  table.suivi tr.totale th,
+  table.suivi tr.totale td {
+    border-top: 2px solid var(--primaire);
+    border-bottom: 0;
+    font-weight: 600;
+    background: #fff;
+  }
+
+  table.suivi tr.totale th.colle,
+  table.suivi tr.totale td.total { background: var(--primaire-clair); }
+
+  /* Survol d'une ligne : la colonne fixée suit. */
+  table.suivi tbody tr:hover th,
+  table.suivi tbody tr:hover td { background: #eef3f9; }
+  table.suivi tbody tr:hover th.total,
+  table.suivi tbody tr:hover td.total { background: var(--primaire-clair); }
+
+  /* En dessous de 75 rem de large, seule la colonne des noms reste fixée : la colonne qui la
+     précède défile normalement et passe dessous. */
+  @media (max-width: 74.99rem) {
+    table.suivi tbody .colle-avant {
+      position: static;
+      box-shadow: none;
+    }
+  }
+
+  .legende {
+    margin: 0.6rem 0 0;
+    color: var(--texte-attenu);
+    font-size: 0.875rem;
+  }
+
+  .legende .signalee {
+    color: var(--attention-texte);
+    font-weight: 600;
+    text-decoration: underline dotted;
+  }
+
+  .pied {
+    max-width: 96rem;
+    margin: 0 auto;
+    padding: 0 clamp(1rem, 3vw, 2rem) 2rem;
+    color: var(--texte-attenu);
+    font-size: 0.875rem;
+  }
+
+  .pied p { margin: 0.5rem 0 0; max-width: 90ch; }
+
+  @media (max-width: 640px) {
+    .actions .bouton { width: 100%; }
+    .tableau-defilant { max-height: 65vh; }
+  }
+</style>
+</head>
+<body>
+
+<header class="entete">
+  <h1>Suivi des statuts des collaborateurs</h1>
+  <p>Déposez une extraction d'activités pour obtenir le tableau de suivi : une ligne par collaborateur, une colonne par statut, la durée passée dans chaque statut au format hh:mm:ss, puis le classeur Excel correspondant.</p>
+</header>
+
+<main>
+
+  <section class="carte" aria-labelledby="titre-depot">
+    <h2 id="titre-depot">1. Déposer le fichier d'extraction</h2>
+    <div class="zone-depot" id="zone-depot" role="button" tabindex="0" aria-describedby="aide-depot">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <path d="M12 16V4m0 0-4 4m4-4 4 4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" stroke-linecap="round"/>
+      </svg>
+      <p><strong>Glissez le fichier ici</strong> ou cliquez pour parcourir vos dossiers</p>
+      <p class="aide" id="aide-depot">Extraction de la plateforme au format .xls, .xlsx, .csv ou .tsv. Le fichier source n'est pas modifié.</p>
+    </div>
+    <input type="file" id="fichier" accept=".xls,.xlsx,.csv,.tsv,.txt" hidden>
+    <p class="fichier-choisi" id="fichier-choisi" hidden></p>
+
+    <fieldset class="reglages">
+      <legend>2. Réglages du tableau</legend>
+      <div class="champs">
+        <div class="champ">
+          <label for="ordre">Ordre des colonnes de statuts</label>
+          <select id="ordre">
+            <option value="alpha" selected>Ordre alphabétique</option>
+            <option value="duree">Durée totale décroissante</option>
+            <option value="source">Ordre d'apparition dans le fichier</option>
+          </select>
+        </div>
+        <div class="champ">
+          <span class="libelle" id="libelle-durees">Durées dans le classeur Excel</span>
+          <div class="choix" role="radiogroup" aria-labelledby="libelle-durees">
+            <label><input type="radio" name="duree" value="heure" checked> Valeurs horaires d'Excel</label>
+            <label><input type="radio" name="duree" value="texte"> Textes hh:mm:ss</label>
+          </div>
+        </div>
+      </div>
+    </fieldset>
+  </section>
+
+  <p class="etat" id="etat" aria-live="polite">
+    <span class="ventilateur" aria-hidden="true"></span>
+    <span id="etat-texte"></span>
+  </p>
+
+  <div class="alerte" id="alerte" role="alert" hidden></div>
+
+  <section class="carte" id="resultats" aria-labelledby="titre-resultats" hidden>
+    <h2 id="titre-resultats">3. Tableau de suivi</h2>
+
+    <div class="actions">
+      <button type="button" class="bouton" id="telecharger">Télécharger le classeur Excel (.xlsx)</button>
+      <span class="source" id="source"></span>
+    </div>
+
+    <div class="resume" id="resume"></div>
+
+    <section aria-labelledby="titre-points">
+      <h3 id="titre-points">Points d'attention</h3>
+      <ul class="points" id="points"></ul>
+    </section>
+
+    <details>
+      <summary>Chiffres de la conversion</summary>
+      <div class="tableau-defilant">
+        <table class="chiffres" id="chiffres"></table>
+      </div>
+    </details>
+
+    <div class="recherche">
+      <label for="recherche">Filtrer le tableau</label>
+      <input type="search" id="recherche" placeholder="Nom, IRIS, équipe ou projet…" autocomplete="off">
+      <span class="compteur" id="compteur"></span>
+    </div>
+
+    <div class="tableau-defilant" id="defilement-tableau" tabindex="0" role="region" aria-label="Tableau de suivi, défilement horizontal et vertical">
+      <table class="suivi" id="tableau-suivi"></table>
+    </div>
+
+    <p class="legende">Durée en orange soulignée de pointillés : <span class="signalee">plage signalée</span> (voir les points d'attention). Durée nulle en gris. La ligne et la colonne TOTAL donnent les cumuls, sur l'ensemble du fichier. La colonne des noms reste affichée pendant le défilement horizontal.</p>
+  </section>
+
+</main>
+
+<footer class="pied">
+  <p>La conversion est réalisée par votre navigateur : le fichier déposé et les résultats ne sont envoyés à aucun serveur.</p>
+  <p>Le classeur téléchargé contient trois feuilles : « Suivi statuts » (le tableau ci-dessus), « Détail » (toutes les plages de statut) et « Contrôle » (les chiffres de la conversion et les points d'attention). Il s'ouvre dans Excel, LibreOffice et Google Sheets.</p>
+  <p>Le moteur de conversion (Python, environ 6 Mo, 13 Mo une fois décompressés) est téléchargé lors de la première utilisation, puis conservé dans le cache du navigateur : une connexion à Internet est nécessaire au premier usage.</p>
+</footer>
+
+<noscript>
+  <p class="alerte">Cette page a besoin de JavaScript pour convertir les fichiers. Activez JavaScript dans votre navigateur, puis rechargez la page.</p>
+</noscript>
+
+<script>
+/* Sources de l'outil Python et de son interface avec la page, incorporées en texte pour que la
+   page fonctionne seule. Écrites au format JSON : les caractères non ASCII et « < » sont codés
+   \uXXXX, pour que le navigateur ne puisse pas confondre un caractère du code avec la fin de ce
+   script. Ne pas modifier cette page à la main : elle est produite par construire_page_web.py. */
+var SOURCE_OUTIL = "#!/usr/bin/env python3\n# -*- coding: utf-8 -*-\n\"\"\"\nsuivi_statuts_collaborateurs.py\n===============================\n\nConvertisseur : extraction d'activit\u00e9s -> tableau de suivi des statuts des\ncollaborateurs, dans un classeur Excel (.xlsx).\n\nL'extraction en entr\u00e9e contient une ligne par plage de statut (un\ncollaborateur dans un statut, d'une heure de d\u00e9but \u00e0 une heure de fin) avec\nles colonnes Date, IRIS ID, Agent's name, Agent's team, Project, Activity,\nStart time, Stop time, DURATION.\n\nLe classeur produit contient trois feuilles :\n\n  \u00ab Suivi statuts \u00bb  une ligne par collaborateur (IRIS ID, nom, \u00e9quipe,\n                    projet), une colonne par statut, dans chaque case la\n                    dur\u00e9e pass\u00e9e dans ce statut au format hh:mm:ss, plus un\n                    total par collaborateur et un total par statut ;\n  \u00ab D\u00e9tail \u00bb         l'extraction source mise en forme, une ligne par plage\n                    de statut, dans le m\u00eame ordre que le fichier source ;\n  \u00ab Contr\u00f4le \u00bb       la tra\u00e7abilit\u00e9 de la conversion et les points\n                    d'attention relev\u00e9s dans le fichier source.\n\nUtilisation :\n    python suivi_statuts_collaborateurs.py extraction.xls\n    python suivi_statuts_collaborateurs.py extraction.xls -o sortie.xlsx\n    python suivi_statuts_collaborateurs.py extraction.csv --ordre duree\n    python suivi_statuts_collaborateurs.py extraction.xls --duree texte\n\nLanc\u00e9 sans aucun argument (double-clic sur le script), l'outil ouvre une\nbo\u00eete de dialogue pour choisir le fichier \u00e0 convertir.\n\nFormats d'entr\u00e9e reconnus (d'apr\u00e8s le contenu du fichier, pas son extension,\ncar les extractions \u00ab .xls \u00bb de la plateforme sont en r\u00e9alit\u00e9 du XML) :\n  - classeur XML \u00ab Excel 2003 \u00bb,\n  - .xlsx,\n  - tableau HTML enregistr\u00e9 en .xls (bouton \u00ab Exporter vers Excel \u00bb),\n  - .csv / .tsv,\n  - .xls binaire (demande le module xlrd ; sinon, l'enregistrer en .xlsx).\n\nLe classeur .xlsx est \u00e9crit et lu directement, avec la seule biblioth\u00e8que de\nPython : aucune installation n'est n\u00e9cessaire. Python 3.8 ou plus.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport argparse\nimport base64\nimport csv\nimport datetime as dt\nimport math\nimport os\nimport posixpath\nimport re\nimport subprocess\nimport sys\nimport tempfile\nimport traceback\nimport unicodedata\nimport xml.etree.ElementTree as ET\nimport zipfile\nimport zlib\nfrom collections import OrderedDict, defaultdict\nfrom dataclasses import dataclass, field\nfrom html.parser import HTMLParser\nfrom typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple\n\n\ndef adapter_sorties() -> None:\n    \"\"\"Une console ou un fichier redirig\u00e9 ne conna\u00eet pas toujours tous les accents : les\n    caract\u00e8res non repr\u00e9sentables sont remplac\u00e9s au lieu de provoquer une erreur d'encodage.\"\"\"\n    for flux in (sys.stdout, sys.stderr):\n        if hasattr(flux, \"reconfigure\"):\n            try:\n                flux.reconfigure(errors=\"replace\")\n            except (ValueError, OSError):      # sortie d\u00e9j\u00e0 ferm\u00e9e ou non reconfigurable\n                pass\n\n\nadapter_sorties()\n\n# ============================================================================\n#  1. Constantes et petits utilitaires\n# ============================================================================\n\nNOM_OUTIL = \"Suivi des statuts des collaborateurs\"\nVERSION_OUTIL = \"1.2.0\"\n\nSECONDES_PAR_JOUR = 86400\nDERNIERE_SECONDE_DU_JOUR = SECONDES_PAR_JOUR - 1\n# Une plage de statut tenue aussi longtemps sans interruption est signal\u00e9e\n# dans la feuille \u00ab Contr\u00f4le \u00bb (la dur\u00e9e reste compt\u00e9e telle quelle).\nSEUIL_PLAGE_LONGUE = 12 * 3600\n# \u00c9cart maximal tol\u00e9r\u00e9 entre la dur\u00e9e indiqu\u00e9e et l'\u00e9cart entre les heures.\nTOLERANCE_ECART = 1\n\nFORMAT_DUREE = \"[hh]:mm:ss\"      # heures cumul\u00e9es, sans rebouclage \u00e0 24 h\nFORMAT_HEURE = \"hh:mm:ss\"\nFORMAT_DATE = \"DD/MM/YYYY\"\n\nLIBELLE_PLAGE_LONGUE = \"Plage de %d h ou plus\" % (SEUIL_PLAGE_LONGUE // 3600)\nLIBELLE_LIMITES_JOURNEE = \"Plage aux limites de la journ\u00e9e\"\nLIBELLE_FIN_AVANT_DEBUT = \"Heure de fin avant heure de d\u00e9but\"\nLIBELLE_DUREE_ECART = \"Dur\u00e9e diff\u00e9rente de l'\u00e9cart entre les heures\"\nLIBELLE_CHEVAUCHEMENT = \"Chevauchement de deux plages\"\nLIBELLE_DUREE_RECALCULEE = \"Dur\u00e9e recalcul\u00e9e d'apr\u00e8s les heures\"\n\n\nclass ErreurConversion(Exception):\n    \"\"\"Erreur signal\u00e9e \u00e0 l'utilisateur : la conversion s'arr\u00eate sans \u00e9crire de fichier.\"\"\"\n\n\n_ESPACES_PARTICULIERS = str.maketrans({\n    \"\\xa0\": \" \", \"\\u202f\": \" \", \"\\u2007\": \" \",      # espaces ins\u00e9cables\n    \"\\u200b\": \"\", \"\\ufeff\": \"\",                     # caract\u00e8res de largeur nulle et marque d'ordre d'octets\n    \"\\t\": \" \", \"\\r\": \" \", \"\\n\": \" \",                # tabulations et sauts de ligne\n})\n\n\ndef nettoyer_texte(valeur: Any) -> str:\n    \"\"\"Valeur d'une cellule ramen\u00e9e \u00e0 un texte propre : espaces ins\u00e9cables, tabulations\n    et espaces multiples r\u00e9duits \u00e0 une espace, texte encadr\u00e9 supprim\u00e9.\n    Renvoie une cha\u00eene vide pour une cellule vide.\"\"\"\n    if valeur is None:\n        return \"\"\n    if isinstance(valeur, bool):\n        return \"Oui\" if valeur else \"Non\"\n    if isinstance(valeur, float) and valeur.is_integer() and abs(valeur) \u003c 1e15:\n        valeur = int(valeur)\n    if isinstance(valeur, dt.datetime):\n        valeur = \"%02d/%02d/%04d %02d:%02d:%02d\" % (\n            valeur.day, valeur.month, valeur.year, valeur.hour, valeur.minute, valeur.second)\n    elif isinstance(valeur, dt.date):\n        valeur = \"%02d/%02d/%04d\" % (valeur.day, valeur.month, valeur.year)\n    elif isinstance(valeur, dt.time):\n        valeur = \"%02d:%02d:%02d\" % (valeur.hour, valeur.minute, valeur.second)\n    return \" \".join(str(valeur).translate(_ESPACES_PARTICULIERS).split())\n\n\ndef normaliser_en_tete(texte: str) -> str:\n    \"\"\"Cl\u00e9 de comparaison d'un en-t\u00eate : minuscules, sans accents ni ponctuation,\n    pour que \u00ab Agent\u2019s name \u00bb, \u00ab agent's name \u00bb et \u00ab Nom de l'agent \u00bb se reconnaissent\n    quelle que soit la graphie. Exemple : \u00ab Agent\u2019s name \u00bb -> \u00ab agent s name \u00bb.\"\"\"\n    sans_accents = \"\".join(\n        caractere for caractere in unicodedata.normalize(\"NFKD\", nettoyer_texte(texte))\n        if not unicodedata.combining(caractere))\n    return \" \".join(re.sub(r\"[^0-9a-z]+\", \" \", sans_accents.lower()).split())\n\n\ndef formater_hms(secondes: Optional[int]) -> str:\n    \"\"\"Dur\u00e9e en secondes -> texte hh:mm:ss (\u00ab 08:21:40 \u00bb ; au-del\u00e0 de 24 h les heures\n    continuent d'\u00eatre cumul\u00e9es : \u00ab 456:28:45 \u00bb).\"\"\"\n    if secondes is None:\n        return \"\"\n    secondes = int(round(secondes))\n    return \"%02d:%02d:%02d\" % (secondes // 3600, secondes // 60 % 60, secondes % 60)\n\n\ndef formater_date(date_: Optional[dt.date]) -> str:\n    if date_ is None:\n        return \"\"\n    return \"%02d/%02d/%04d\" % (date_.day, date_.month, date_.year)\n\n\ndef cle_tri(texte: str) -> Tuple[str, str]:\n    \"\"\"Cl\u00e9 de tri qui ignore la casse et les accents (\u00ab \u00e9 \u00bb se range comme \u00ab e \u00bb).\"\"\"\n    sans_accents = \"\".join(\n        caractere for caractere in unicodedata.normalize(\"NFKD\", texte)\n        if not unicodedata.combining(caractere))\n    return sans_accents.casefold(), texte.casefold()\n\n\ndef largeur_texte(texte: str) -> float:\n    \"\"\"Largeur approximative d'un texte, en unit\u00e9s de largeur de colonne Excel\n    (police Calibri 11 : une unit\u00e9 correspond environ \u00e0 la largeur d'un chiffre).\"\"\"\n    largeur = 0.0\n    for caractere in texte:\n        if caractere in \"iljtfr.,;:'|!()[]{} \":\n            largeur += 0.5\n        elif caractere in \"MW@%\":\n            largeur += 1.6\n        elif caractere in \"mw\":\n            largeur += 1.5\n        elif caractere.isupper():\n            largeur += 1.2\n        elif caractere.isdigit():\n            largeur += 1.0\n        else:\n            largeur += 0.95\n    return largeur\n\n\ndef largeur_colonne(textes: Iterable[str], minimum: float = 8.0, maximum: float = 60.0) -> float:\n    \"\"\"Largeur de colonne adapt\u00e9e au texte le plus large \u00e0 afficher, avec une marge de\n    s\u00e9curit\u00e9 de 8 % pour qu'aucun texte ne soit rogn\u00e9.\"\"\"\n    plus_large = max((largeur_texte(texte) for texte in textes), default=0.0)\n    return min(maximum, max(minimum, round(plus_large * 1.08 + 1.6, 1)))\n\n\ndef hauteur_texte(texte: str, largeur: float) -> float:\n    \"\"\"Hauteur d'une ligne dont le texte revient \u00e0 la ligne dans une plage fusionn\u00e9e de la\n    largeur donn\u00e9e (15 points par ligne, marge de 12 % pour les mots qui ne se coupent pas).\"\"\"\n    par_ligne = max(8.0, largeur - 2.0)\n    return max(1, math.ceil(largeur_texte(texte) * 1.12 / par_ligne)) * 15 + 6\n\n\n# ============================================================================\n#  2. Classeur .xlsx : lecture et \u00e9criture avec la seule biblioth\u00e8que de Python\n# ============================================================================\n# Un fichier .xlsx est une archive ZIP de fichiers XML. Cette section compose et d\u00e9compose\n# cette archive : rien d'autre que Python n'est n\u00e9cessaire pour produire le classeur de\n# sortie ou en lire un en entr\u00e9e.\n\nES_NS = \"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"\nBALISE = \"{%s}\" % ES_NS        # pr\u00e9fixe des balises du contenu d'un classeur (\u00ab row \u00bb, \u00ab c \u00bb\u2026)\nRELATION = \"{http://schemas.openxmlformats.org/officeDocument/2006/relationships}\"\nORIGINE_DATES = dt.datetime(1899, 12, 30)      # date du num\u00e9ro de s\u00e9rie 0 d'Excel (calendrier de 1900)\nPAPIER_A4 = 9                                   # num\u00e9ro du format de papier A4 dans un classeur\n# Limites d'Excel : au-del\u00e0, il refuse d'ouvrir le classeur.\nLONGUEUR_TEXTE_MAXIMALE = 32767                 # caract\u00e8res dans une case\nLARGEUR_COLONNE_MAXIMALE = 255.0                # unit\u00e9s de largeur d'une colonne\nHAUTEUR_LIGNE_MAXIMALE = 409.0                  # points (hauteur d'une ligne)\nMOTIF_REFERENCE = re.compile(r\"([A-Za-z]{1,3})([0-9]+)\")\nCARACTERES_INTERDITS_XML = re.compile(\"[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f]\")\n\n\ndef lettre_colonne(indice: int) -> str:\n    \"\"\"Num\u00e9ro de colonne -> lettre : 1 -> \u00ab A \u00bb, 26 -> \u00ab Z \u00bb, 27 -> \u00ab AA \u00bb.\"\"\"\n    lettres = \"\"\n    while indice > 0:\n        indice, reste = divmod(indice - 1, 26)\n        lettres = chr(65 + reste) + lettres\n    return lettres\n\n\ndef indice_colonne(lettres: str) -> int:\n    \"\"\"Lettre(s) de colonne -> num\u00e9ro : \u00ab AA \u00bb -> 27.\"\"\"\n    indice = 0\n    for caractere in lettres.upper():\n        indice = indice * 26 + ord(caractere) - 64\n    return indice\n\n\ndef convertir_reference(reference: str) -> Tuple[int, int]:\n    \"\"\"R\u00e9f\u00e9rence de cellule \u00ab B12 \u00bb ou \u00ab $B$12 \u00bb -> (num\u00e9ro de ligne, num\u00e9ro de colonne).\"\"\"\n    trouve = MOTIF_REFERENCE.fullmatch(reference.strip().replace(\"$\", \"\"))\n    if not trouve:\n        raise ValueError(\"r\u00e9f\u00e9rence de cellule inconnue : %s\" % reference)\n    return int(trouve.group(2)), indice_colonne(trouve.group(1))\n\n\ndef couleur_argb(couleur: Any) -> Optional[str]:\n    \"\"\"Couleur donn\u00e9e en \u00ab RRVVBB \u00bb -> valeur \u00e9crite dans le fichier, \u00ab FFRRVVBB \u00bb (FF :\n    couleur opaque). Renvoie None sans couleur.\"\"\"\n    if couleur is None:\n        return None\n    texte = str(couleur).lstrip(\"#\").strip().upper()\n    if re.fullmatch(r\"[0-9A-F]{6}\", texte):\n        return \"FF\" + texte\n    return texte if re.fullmatch(r\"[0-9A-F]{8}\", texte) else None\n\n\n# ---- Styles : chaque r\u00e9glage est un objet immuable, comparable par sa valeur ----\n\n@dataclass(frozen=True)\nclass Police:\n    \"\"\"Police d'une case : nom, taille en points, gras, italique et couleur (\u00ab RRVVBB \u00bb).\"\"\"\n    nom: str = \"Calibri\"\n    taille: float = 11\n    gras: bool = False\n    italique: bool = False\n    couleur: Optional[str] = None\n\n    def __post_init__(self) -> None:\n        object.__setattr__(self, \"couleur\", couleur_argb(self.couleur))\n\n\n@dataclass(frozen=True)\nclass Aplat:\n    \"\"\"Fond d'une case : \u00ab uni \u00bb (de la couleur donn\u00e9e), \u00ab aucun \u00bb ou \u00ab gris125 \u00bb (les deux\n    fonds r\u00e9serv\u00e9s par le format, toujours rang\u00e9s en t\u00eate de la liste).\"\"\"\n    motif: str = \"aucun\"\n    couleur: Optional[str] = None\n\n    def __post_init__(self) -> None:\n        object.__setattr__(self, \"couleur\", couleur_argb(self.couleur))\n\n\n@dataclass(frozen=True)\nclass Trait:\n    \"\"\"Trait d'un c\u00f4t\u00e9 d'une bordure : style du format (\u00ab thin \u00bb, \u00ab medium \u00bb\u2026) et couleur.\"\"\"\n    style: Optional[str] = None\n    couleur: Optional[str] = None\n\n    def __post_init__(self) -> None:\n        object.__setattr__(self, \"couleur\", couleur_argb(self.couleur))\n\n\n@dataclass(frozen=True)\nclass Bordure:\n    \"\"\"Bordure d'une case : un trait pour chacun des c\u00f4t\u00e9s que l'on veut tracer.\"\"\"\n    gauche: Trait = Trait()\n    droite: Trait = Trait()\n    haut: Trait = Trait()\n    bas: Trait = Trait()\n\n\n@dataclass(frozen=True)\nclass Alignement:\n    \"\"\"Position du texte dans la case. Sens : left, center ou right ; hauteur : top, center ou\n    bottom. Avec retour_ligne, un texte plus large que la case revient \u00e0 la ligne.\"\"\"\n    horizontal: Optional[str] = None\n    vertical: Optional[str] = None\n    retour_ligne: bool = False\n\n\nclass Case:\n    \"\"\"Une case d'une feuille : sa valeur et son style. Une date est un objet date ou datetime\n    de Python, une dur\u00e9e la fraction de jour correspondante, comme dans Excel.\"\"\"\n    __slots__ = (\"valeur\", \"police\", \"aplat\", \"alignement\", \"bordure\", \"format_nombre\")\n\n    def __init__(self) -> None:\n        self.valeur: Any = None\n        self.police: Optional[Police] = None\n        self.aplat: Optional[Aplat] = None\n        self.alignement: Optional[Alignement] = None\n        self.bordure: Optional[Bordure] = None\n        self.format_nombre: Optional[str] = None      # format de nombre d'Excel (\u00ab [hh]:mm:ss \u00bb\u2026)\n\n\nclass HauteurLigne:\n    def __init__(self) -> None:\n        self.hauteur: Optional[float] = None\n\n\nclass LargeurColonne:\n    def __init__(self) -> None:\n        self.largeur: Optional[float] = None\n\n\nclass Reglages(dict):\n    \"\"\"R\u00e9glages des lignes (ou des colonnes) d'une feuille : le r\u00e9glage d'une ligne se cr\u00e9e\n    \u00e0 sa premi\u00e8re utilisation (\u00ab feuille.hauteurs[4].hauteur = 28 \u00bb).\"\"\"\n\n    def __init__(self, fabrique: Callable[[], Any]) -> None:\n        super().__init__()\n        self.fabrique = fabrique\n\n    def __missing__(self, cle: Any) -> Any:\n        reglage = self.fabrique()\n        self[cle] = reglage\n        return reglage\n\n\nclass AffichageFeuille:\n    def __init__(self) -> None:\n        self.grille: bool = True                  # quadrillage affich\u00e9 \u00e0 l'\u00e9cran\n\n\nclass ProprietesFeuille:\n    def __init__(self) -> None:\n        self.couleur_onglet: Optional[str] = None\n\n\nclass MiseEnPage:\n    \"\"\"R\u00e9glages d'impression d'une feuille. Avec ajuster_a_la_page, le tableau tient dans\n    ajuster_largeur page(s) de large et ajuster_hauteur page(s) de haut (0 : pas de limite).\"\"\"\n\n    def __init__(self) -> None:\n        self.orientation: str = \"portrait\"        # portrait ou landscape\n        self.papier: Optional[int] = None         # num\u00e9ro du format de papier (PAPIER_A4\u2026)\n        self.ajuster_a_la_page: bool = False\n        self.ajuster_largeur: int = 1\n        self.ajuster_hauteur: int = 1\n\n\nclass FeuilleXlsx:\n    \"\"\"Feuille de calcul en cours de composition : cases, hauteurs de lignes, largeurs de\n    colonnes, plages fusionn\u00e9es et r\u00e9glages d'affichage et d'impression.\"\"\"\n\n    def __init__(self, titre: str) -> None:\n        self.titre = titre\n        self.cases: Dict[Tuple[int, int], Case] = {}\n        self.fusions: List[Tuple[int, int, int]] = []      # (ligne, premi\u00e8re colonne, derni\u00e8re colonne)\n        self.hauteurs: Dict[int, HauteurLigne] = Reglages(HauteurLigne)\n        self.largeurs: Dict[int, LargeurColonne] = Reglages(LargeurColonne)\n        self.affichage = AffichageFeuille()\n        self.proprietes = ProprietesFeuille()\n        self.mise_en_page = MiseEnPage()\n        self.lignes_a_repeter: Optional[Tuple[int, int]] = None     # lignes d'en-t\u00eate r\u00e9p\u00e9t\u00e9es \u00e0 l'impression\n        self.volets: Optional[str] = None                           # premi\u00e8re case libre des volets (\u00ab D5 \u00bb)\n        self.filtre: Optional[str] = None                           # plage du filtre automatique (\u00ab B4:T52 \u00bb)\n\n    def case(self, ligne: int, colonne: int) -> Case:\n        \"\"\"Case de la feuille, cr\u00e9\u00e9e si elle n'existe pas encore.\"\"\"\n        cle = (ligne, colonne)\n        case = self.cases.get(cle)\n        if case is None:\n            case = self.cases[cle] = Case()\n        return case\n\n    def __getitem__(self, reference: str) -> Case:\n        return self.case(*convertir_reference(reference))\n\n    def fusionner(self, ligne: int, colonne_debut: int, colonne_fin: int) -> None:\n        \"\"\"R\u00e9unit en une seule case les cases d'une m\u00eame ligne.\"\"\"\n        if colonne_fin > colonne_debut and (ligne, colonne_debut, colonne_fin) not in self.fusions:\n            self.fusions.append((ligne, colonne_debut, colonne_fin))\n\n\nclass ProprietesClasseur:\n    \"\"\"Auteur, titre et sujet du classeur, affich\u00e9s dans les propri\u00e9t\u00e9s du fichier.\"\"\"\n\n    def __init__(self) -> None:\n        self.auteur = \"\"\n        self.titre = \"\"\n        self.sujet = \"\"\n\n\nclass ClasseurXlsx:\n    \"\"\"Classeur .xlsx en cours de composition.\"\"\"\n\n    def __init__(self) -> None:\n        self.feuilles: List[FeuilleXlsx] = []\n        self.onglet_actif = 0\n        self.proprietes = ProprietesClasseur()\n\n    def ajouter_feuille(self, titre: str) -> FeuilleXlsx:\n        \"\"\"Ajoute une feuille \u00e0 la suite des autres et la renvoie.\"\"\"\n        if (not titre or len(titre) > 31 or re.search(r\"[\\[\\]:*?/\\\\]\", titre)\n                or any(feuille.titre.lower() == titre.lower() for feuille in self.feuilles)):\n            raise ValueError(\"nom de feuille refus\u00e9 : %s\" % titre)\n        feuille = FeuilleXlsx(titre)\n        self.feuilles.append(feuille)\n        return feuille\n\n    def ecrire(self, chemin: str) -> None:\n        \"\"\"\u00c9crit le classeur dans un fichier .xlsx (archive ZIP de fichiers XML).\"\"\"\n        entete = '\u003c?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\\r\\n'\n        with zipfile.ZipFile(chemin, \"w\", zipfile.ZIP_DEFLATED) as archive:\n            for nom, contenu in composer_classeur(self):\n                # Un caract\u00e8re illisible dans le fichier source (r\u00e9sidu d'encodage) est remplac\u00e9\n                # plut\u00f4t que de rendre le fichier XML invalide.\n                archive.writestr(nom, (entete + contenu).encode(\"utf-8\", \"replace\"))\n\n\n# ---- Composition des fichiers XML de l'archive ----\n\nclass TableStyles:\n    \"\"\"Polices, fonds, bordures, alignements et formats de nombre r\u00e9ellement utilis\u00e9s dans\n    le classeur, chacun rang\u00e9 une seule fois ; une case d\u00e9signe sa combinaison de r\u00e9glages\n    par un num\u00e9ro de style.\"\"\"\n\n    def __init__(self) -> None:\n        self.polices: List[Police] = [Police()]\n        self.aplats: List[Aplat] = [Aplat(\"aucun\"), Aplat(\"gris125\")]\n        self.bordures: List[Bordure] = [Bordure()]\n        self.formats: List[str] = []\n        # (num\u00e9ro de format, police, aplat, bordure, alignement) ; le style 0 est la case standard.\n        self.styles: List[Tuple[Any, ...]] = [(0, 0, 0, 0, None)]\n        self.numeros: Dict[Tuple[Any, ...], int] = {self.styles[0]: 0}\n\n    @staticmethod\n    def rang(liste: List[Any], element: Any) -> int:\n        \"\"\"Rang d'un r\u00e9glage dans sa liste, o\u00f9 il est ajout\u00e9 s'il manque.\"\"\"\n        try:\n            return liste.index(element)\n        except ValueError:\n            liste.append(element)\n            return len(liste) - 1\n\n    def indice(self, case: Case) -> int:\n        \"\"\"Num\u00e9ro de style d'une case.\"\"\"\n        numero_format = 0\n        if case.format_nombre and case.format_nombre != \"General\":\n            numero_format = 164 + self.rang(self.formats, case.format_nombre)\n        style = (numero_format,\n                 self.rang(self.polices, case.police) if case.police else 0,\n                 self.rang(self.aplats, case.aplat) if case.aplat else 0,\n                 self.rang(self.bordures, case.bordure) if case.bordure else 0,\n                 case.alignement)\n        if style not in self.numeros:\n            self.numeros[style] = len(self.styles)\n            self.styles.append(style)\n        return self.numeros[style]\n\n\ndef echapper_xml(texte: str, dans_attribut: bool = False) -> str:\n    \"\"\"Caract\u00e8res r\u00e9serv\u00e9s d'un fichier XML remplac\u00e9s par leur entit\u00e9 ; les caract\u00e8res de\n    commande, interdits par XML, sont retir\u00e9s.\"\"\"\n    texte = CARACTERES_INTERDITS_XML.sub(\"\", texte)\n    texte = texte.replace(\"&\", \"&amp;\").replace(\"\u003c\", \"&lt;\").replace(\">\", \"&gt;\")\n    return texte.replace('\"', \"&quot;\") if dans_attribut else texte\n\n\ndef texte_nombre(nombre: float) -> str:\n    \"\"\"\u00c9criture d'un nombre dans le fichier : \u00ab 516 \u00bb ou \u00ab 0.05065972222222222 \u00bb.\"\"\"\n    if isinstance(nombre, int):\n        return \"%d\" % nombre\n    if nombre == int(nombre) and abs(nombre) \u003c 1e15:\n        return \"%d\" % int(nombre)\n    return repr(nombre)\n\n\ndef numero_serie(valeur: Any) -> float:\n    \"\"\"Date, date-heure ou heure -> num\u00e9ro de s\u00e9rie d'Excel (jours \u00e9coul\u00e9s depuis l'origine).\"\"\"\n    if isinstance(valeur, dt.datetime):\n        return (valeur - ORIGINE_DATES).total_seconds() / SECONDES_PAR_JOUR\n    if isinstance(valeur, dt.date):\n        return float((valeur - ORIGINE_DATES.date()).days)\n    return (valeur.hour * 3600 + valeur.minute * 60 + valeur.second) / SECONDES_PAR_JOUR   # dt.time\n\n\ndef xml_case(case: Case, reference: str, style: int) -> str:\n    \"\"\"Une case telle qu'elle s'\u00e9crit dans une feuille : r\u00e9f\u00e9rence, style et valeur.\"\"\"\n    debut = '\u003cc r=\"%s\" s=\"%d\"' % (reference, style)\n    valeur = case.valeur\n    if valeur is None or valeur == \"\":\n        return debut + \"/>\"\n    if isinstance(valeur, str):\n        if len(valeur) > LONGUEUR_TEXTE_MAXIMALE:\n            valeur = valeur[:LONGUEUR_TEXTE_MAXIMALE]\n        return debut + ' t=\"inlineStr\">\u003cis>\u003ct xml:space=\"preserve\">%s\u003c/t>\u003c/is>\u003c/c>' % echapper_xml(valeur)\n    if isinstance(valeur, bool):\n        return debut + ' t=\"b\">\u003cv>%d\u003c/v>\u003c/c>' % valeur\n    if isinstance(valeur, (dt.date, dt.datetime, dt.time)):\n        nombre: Any = numero_serie(valeur)\n    elif isinstance(valeur, (int, float)) and (isinstance(valeur, int) or math.isfinite(valeur)):\n        nombre = valeur\n    else:\n        # Un texte est \u00e9crit tel quel ; un nombre non calculable (division par z\u00e9ro\u2026) aussi.\n        return debut + ' t=\"inlineStr\">\u003cis>\u003ct xml:space=\"preserve\">%s\u003c/t>\u003c/is>\u003c/c>' % echapper_xml(\n            str(valeur)[:LONGUEUR_TEXTE_MAXIMALE])\n    return debut + ' t=\"n\">\u003cv>%s\u003c/v>\u003c/c>' % texte_nombre(nombre)\n\n\ndef xml_police(police: Police, rang: int) -> str:\n    \"\"\"Une police telle qu'elle s'\u00e9crit dans le fichier. Sans couleur donn\u00e9e, la police prend la\n    couleur du texte du th\u00e8me, comme le fait Excel (noire par d\u00e9faut, dite \u00ab automatique \u00bb).\"\"\"\n    morceaux = [\"\u003cfont>\"]\n    if police.gras:\n        morceaux.append(\"\u003cb/>\")\n    if police.italique:\n        morceaux.append(\"\u003ci/>\")\n    morceaux.append('\u003csz val=\"%s\"/>' % texte_nombre(police.taille))\n    if police.couleur:\n        morceaux.append('\u003ccolor rgb=\"%s\"/>' % police.couleur)\n    else:\n        morceaux.append('\u003ccolor theme=\"1\"/>')\n    morceaux.append('\u003cname val=\"%s\"/>\u003cfamily val=\"2\"/>' % echapper_xml(police.nom, dans_attribut=True))\n    if rang == 0:\n        # La police standard, li\u00e9e \u00e0 la police \u00ab mineure \u00bb du th\u00e8me comme dans tout classeur Excel.\n        morceaux.append('\u003cscheme val=\"minor\"/>')\n    morceaux.append(\"\u003c/font>\")\n    return \"\".join(morceaux)\n\n\ndef xml_aplat(aplat: Aplat) -> str:\n    if aplat.motif == \"uni\":\n        fond = '\u003cpatternFill patternType=\"solid\">\u003cfgColor rgb=\"%s\"/>\u003cbgColor indexed=\"64\"/>\u003c/patternFill>' % (\n            aplat.couleur or \"FFFFFFFF\")\n    elif aplat.motif == \"gris125\":\n        fond = '\u003cpatternFill patternType=\"gray125\"/>'\n    else:\n        fond = \"\u003cpatternFill/>\"\n    return \"\u003cfill>%s\u003c/fill>\" % fond\n\n\ndef xml_bordure(bordure: Bordure) -> str:\n    morceaux = [\"\u003cborder>\"]\n    for nom, trait in ((\"left\", bordure.gauche), (\"right\", bordure.droite),\n                       (\"top\", bordure.haut), (\"bottom\", bordure.bas)):\n        if trait.style:\n            morceaux.append('\u003c%s style=\"%s\">\u003ccolor rgb=\"%s\"/>\u003c/%s>' % (\n                nom, echapper_xml(trait.style, dans_attribut=True), trait.couleur or \"FF000000\", nom))\n        else:\n            morceaux.append(\"\u003c%s/>\" % nom)\n    morceaux.append(\"\u003cdiagonal/>\u003c/border>\")\n    return \"\".join(morceaux)\n\n\ndef xml_styles(table: TableStyles) -> str:\n    \"\"\"Le fichier \u00ab styles.xml \u00bb : formats de nombre, polices, fonds, bordures et la liste des\n    combinaisons de r\u00e9glages utilis\u00e9es par les cases.\"\"\"\n    morceaux = ['\u003cstyleSheet xmlns=\"%s\">' % ES_NS]\n    if table.formats:\n        morceaux.append(\"\u003cnumFmts count=\\\"%d\\\">%s\u003c/numFmts>\" % (len(table.formats), \"\".join(\n            '\u003cnumFmt numFmtId=\"%d\" formatCode=\"%s\"/>' % (164 + rang, echapper_xml(code, dans_attribut=True))\n            for rang, code in enumerate(table.formats))))\n    for balise, liste, xml_element in ((\"fonts\", table.polices, lambda rang: xml_police(table.polices[rang], rang)),\n                                       (\"fills\", table.aplats, lambda rang: xml_aplat(table.aplats[rang])),\n                                       (\"borders\", table.bordures, lambda rang: xml_bordure(table.bordures[rang]))):\n        morceaux.append('\u003c%s count=\"%d\">%s\u003c/%s>' % (\n            balise, len(liste), \"\".join(xml_element(rang) for rang in range(len(liste))), balise))\n    morceaux.append('\u003ccellStyleXfs count=\"1\">\u003cxf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/>\u003c/cellStyleXfs>')\n    combinaisons = []\n    for numero_format, police, aplat, bordure, alignement in table.styles:\n        attributs = ['numFmtId=\"%d\"' % numero_format, 'fontId=\"%d\"' % police, 'fillId=\"%d\"' % aplat,\n                     'borderId=\"%d\"' % bordure]\n        if numero_format:\n            attributs.append('applyNumberFormat=\"1\"')\n        if police:\n            attributs.append('applyFont=\"1\"')\n        if aplat:\n            attributs.append('applyFill=\"1\"')\n        if bordure:\n            attributs.append('applyBorder=\"1\"')\n        attributs.append('xfId=\"0\"')\n        if alignement is None:\n            combinaisons.append(\"\u003cxf %s/>\" % \" \".join(attributs))\n            continue\n        attributs.append('applyAlignment=\"1\"')\n        reglages = \"\".join(\n            ' %s=\"%s\"' % (nom, valeur) for nom, valeur in (\n                (\"horizontal\", alignement.horizontal), (\"vertical\", alignement.vertical),\n                (\"wrapText\", \"1\" if alignement.retour_ligne else None)) if valeur)\n        combinaisons.append(\"\u003cxf %s>\u003calignment%s/>\u003c/xf>\" % (\" \".join(attributs), reglages))\n    morceaux.append('\u003ccellXfs count=\"%d\">%s\u003c/cellXfs>' % (len(combinaisons), \"\".join(combinaisons)))\n    morceaux.append('\u003ccellStyles count=\"1\">\u003ccellStyle name=\"Standard\" xfId=\"0\" builtinId=\"0\"/>\u003c/cellStyles>')\n    morceaux.append('\u003cdxfs count=\"0\"/>')\n    morceaux.append('\u003ctableStyles count=\"0\" defaultTableStyle=\"TableStyleMedium2\" '\n                    'defaultPivotStyle=\"PivotStyleLight16\"/>')\n    morceaux.append(\"\u003c/styleSheet>\")\n    return \"\".join(morceaux)\n\n\ndef xml_feuille(feuille: FeuilleXlsx, table: TableStyles, selectionnee: bool) -> str:\n    \"\"\"Le fichier XML d'une feuille : r\u00e9glages, colonnes, cases, plages fusionn\u00e9es, impression.\"\"\"\n    lignes: Dict[int, List[int]] = {}\n    for ligne, colonne in feuille.cases:\n        lignes.setdefault(ligne, []).append(colonne)\n    for ligne, reglage in feuille.hauteurs.items():\n        if reglage.hauteur is not None:\n            lignes.setdefault(ligne, [])\n    morceaux = ['\u003cworksheet xmlns=\"%s\">' % ES_NS]\n\n    reglages = []\n    if feuille.proprietes.couleur_onglet:\n        reglages.append('\u003ctabColor rgb=\"%s\"/>' % couleur_argb(feuille.proprietes.couleur_onglet))\n    if feuille.mise_en_page.ajuster_a_la_page:\n        reglages.append('\u003cpageSetUpPr fitToPage=\"1\"/>')\n    if reglages:\n        morceaux.append(\"\u003csheetPr>%s\u003c/sheetPr>\" % \"\".join(reglages))\n    if lignes:\n        colonnes = [colonne for _, colonne in feuille.cases]\n        morceaux.append('\u003cdimension ref=\"%s%d:%s%d\"/>' % (\n            lettre_colonne(min(colonnes)), min(lignes), lettre_colonne(max(colonnes)), max(lignes)))\n\n    attributs = ' tabSelected=\"1\"' if selectionnee else \"\"\n    if not feuille.affichage.grille:\n        attributs += ' showGridLines=\"0\"'\n    vue = \"\u003csheetView%s workbookViewId=\\\"0\\\">\" % attributs\n    if feuille.volets:\n        ligne, colonne = convertir_reference(feuille.volets)\n        decoupes = [decalage for decalage in (colonne - 1, ligne - 1) if decalage]\n        actif = {2: \"bottomRight\", 1: (\"bottomLeft\" if ligne > 1 else \"topRight\")}[len(decoupes)]\n        partage = \"\".join(' %s=\"%d\"' % (nom, decalage) for nom, decalage in zip((\"xSplit\", \"ySplit\"), (colonne - 1, ligne - 1)) if decalage)\n        vue += '\u003cpane%s topLeftCell=\"%s\" activePane=\"%s\" state=\"frozen\"/>' % (partage, feuille.volets, actif)\n        vue += '\u003cselection pane=\"%s\" activeCell=\"%s\" sqref=\"%s\"/>' % (actif, feuille.volets, feuille.volets)\n    morceaux.append(\"\u003csheetViews>%s\u003c/sheetView>\u003c/sheetViews>\" % vue)\n    morceaux.append('\u003csheetFormatPr defaultRowHeight=\"15\"/>')\n\n    if any(reglage.largeur is not None for reglage in feuille.largeurs.values()):\n        morceaux.append(\"\u003ccols>%s\u003c/cols>\" % \"\".join(\n            '\u003ccol min=\"%d\" max=\"%d\" width=\"%s\" customWidth=\"1\"/>' % (\n                indice, indice, texte_nombre(min(max(reglage.largeur, 0.0), LARGEUR_COLONNE_MAXIMALE)))\n            for indice, reglage in sorted(feuille.largeurs.items()) if reglage.largeur is not None))\n\n    morceaux.append(\"\u003csheetData>\")\n    for numero in sorted(lignes):\n        hauteur = feuille.hauteurs.get(numero)\n        attributs = \"\"\n        if hauteur is not None and hauteur.hauteur is not None:\n            attributs = ' ht=\"%s\" customHeight=\"1\"' % texte_nombre(\n                min(max(hauteur.hauteur, 0.0), HAUTEUR_LIGNE_MAXIMALE))\n        cases = \"\".join(\n            xml_case(feuille.cases[(numero, colonne)], \"%s%d\" % (lettre_colonne(colonne), numero),\n                     table.indice(feuille.cases[(numero, colonne)]))\n            for colonne in sorted(lignes[numero]))\n        morceaux.append('\u003crow r=\"%d\"%s>%s\u003c/row>' % (numero, attributs, cases))\n    morceaux.append(\"\u003c/sheetData>\")\n\n    if feuille.filtre:\n        morceaux.append('\u003cautoFilter ref=\"%s\"/>' % feuille.filtre)\n    if feuille.fusions:\n        morceaux.append('\u003cmergeCells count=\"%d\">%s\u003c/mergeCells>' % (\n            len(feuille.fusions), \"\".join('\u003cmergeCell ref=\"%s%d:%s%d\"/>' % (\n                lettre_colonne(debut), ligne, lettre_colonne(fin), ligne)\n                for ligne, debut, fin in feuille.fusions)))\n    morceaux.append('\u003cpageMargins left=\"0.75\" right=\"0.75\" top=\"1\" bottom=\"1\" header=\"0.5\" footer=\"0.5\"/>')\n    mise_en_page = feuille.mise_en_page\n    reglages = ['orientation=\"%s\"' % mise_en_page.orientation]\n    if mise_en_page.papier is not None:\n        reglages.append('paperSize=\"%d\"' % mise_en_page.papier)\n    if mise_en_page.ajuster_a_la_page:\n        reglages += ['fitToHeight=\"%d\"' % mise_en_page.ajuster_hauteur,\n                     'fitToWidth=\"%d\"' % mise_en_page.ajuster_largeur]\n    morceaux.append(\"\u003cpageSetup %s/>\" % \" \".join(reglages))\n    morceaux.append(\"\u003c/worksheet>\")\n    return \"\".join(morceaux)\n\n\ndef reference_absolue(reference: str) -> str:\n    \"\"\"\u00ab B4:T52 \u00bb -> \u00ab $B$4:$T$52 \u00bb, comme dans les noms r\u00e9serv\u00e9s d'Excel.\"\"\"\n    return MOTIF_REFERENCE.sub(lambda trouve: \"$%s$%s\" % trouve.groups(), reference)\n\n\ndef xml_classeur(classeur: ClasseurXlsx) -> str:\n    \"\"\"Le fichier \u00ab workbook.xml \u00bb : liste des feuilles, lignes d'en-t\u00eate \u00e0 r\u00e9p\u00e9ter \u00e0\n    l'impression et plages des filtres automatiques.\"\"\"\n    morceaux = ['\u003cworkbook xmlns=\"%s\" xmlns:r=\"%s\">\u003cworkbookPr/>' % (ES_NS, RELATION[1:-1]),\n                '\u003cbookViews>\u003cworkbookView activeTab=\"%d\"/>\u003c/bookViews>\u003csheets>' % classeur.onglet_actif]\n    morceaux += ['\u003csheet name=\"%s\" sheetId=\"%d\" r:id=\"rId%d\"/>' % (\n        echapper_xml(feuille.titre, dans_attribut=True), rang, rang)\n                 for rang, feuille in enumerate(classeur.feuilles, start=1)]\n    morceaux.append(\"\u003c/sheets>\")\n    noms = []\n    for rang, feuille in enumerate(classeur.feuilles):\n        nom_feuille = \"'\" + feuille.titre.replace(\"'\", \"''\") + \"'!\"\n        if feuille.lignes_a_repeter:\n            noms.append('\u003cdefinedName name=\"_xlnm.Print_Titles\" localSheetId=\"%d\">%s$%d:$%d\u003c/definedName>' % (\n                rang, nom_feuille, feuille.lignes_a_repeter[0], feuille.lignes_a_repeter[1]))\n        if feuille.filtre:\n            noms.append('\u003cdefinedName name=\"_xlnm._FilterDatabase\" localSheetId=\"%d\" hidden=\"1\">%s%s\u003c/definedName>' % (\n                rang, nom_feuille, reference_absolue(feuille.filtre)))\n    if noms:\n        morceaux.append(\"\u003cdefinedNames>%s\u003c/definedNames>\" % \"\".join(noms))\n    morceaux.append(\"\u003c/workbook>\")\n    return \"\".join(morceaux)\n\n\n# Th\u00e8me d'Office (couleurs et polices de la mise en forme) que contient tout classeur Excel :\n# le fichier \u00ab theme1.xml \u00bb, compress\u00e9 pour tenir sur quelques lignes.\nTHEME_OFFICE = zlib.decompress(base64.b85decode(\"\".join((\n    \"c-rk+TXWht6n^io(0FI|Z5JEc1lrOWY@pq3(`FL3JAD*JU^TMkkwp^z{T|ssEZ?AA(xkiL0o#(k?_6|rj%0X^U&@d~1l>g}PG91o\",\n    \"5lWf7>~zuqnsNF&Pe=@XOD-ZT;ZdwQ3xRKGyoy+-Ynr`IglTM`7)NAid|EDPK+sH48gE`8^m@xbVel2pRJCQT0TWk2Cb@_-^8ReZ\",\n    \";@a9hWzXp*^_f67m\u003c\u003ch(zu>nsawiSMa4Ml=Xqef@=\u003cGQ\u003c8VOJ^d5E$=H_bjeU4bCeu&dLF)qKxqO`XBnxU5ZA)20PJnN0kNRhC|a\",\n    \";~)T!TFn&Bv~PJO4N9OrO^YVJ>6%V0O;sDanP%X5o;#?cu`4uAGfm&@IiqeJjZ>j\u003cTYTe\u003ce7{#m\u003c5p;T%{0@qLC>kB=@n=~M&s*d\",\n    \"5*4-OK+_-qSaSBRouv;f{ZjPnDAlrGcKe06\u003cgq-k5+nSTiz$rLq%$mOjN~REOB?{s$I)C+e6K+^ir~VKQeTiZ_bIhd8VH)mq48&e\",\n    \"A;sK}{q>i->9jk3m0fN770Pc+)nJ>Rv%Q|>SKrRBqv@+QA@6X!DhcrhV@qNEGsnz?jQmL^#B(k85LsFxbG^Q&u+G%A4`F2q+jG54\",\n    \"?%6muvez>w>N*&WomQ@q!1E&4j7B6yAIUAc\u003cPkWvO${;^-wB\u003cCm}*cQ0;CNwk)ek8xWTLy;1PYcJ`2d-t%$elubMqqp;$}WhIk)F\",\n    \"8seOD=5f((`+KEE(e`z`I-r+W7Xg\u003cT-?Xabmtt$OPGI@cRv~^!G*d1Z1Q}kDm`J4h_%$JI_%D=d^K(uE!Bf7J=nF+2rtOZL(YdTg\",\n    \"zoQXM^adY@Ce5SgpOME|tH3e2(IK$5F>4h\u003cm^KS\u003c@mk`j-6|ZhBIE;>VXGlm8xd#|mr4kx6=57r79>qu!JouNGwD5s%-$YZ=WG+{\",\n    \"5FzPxE93*_ya*ZdYd^$M(ry=x!y@R9^cq$QMi*SR>&Nvqte#\u003cFaeO$UK2svUGdcZ5S7CiHs-CsbOK7F`sd`A`qv|1}P!ON%;Zv@M\",\n    \"BiOO9Z>fR@0sqn3H^%Gug1|a|E`86X@456nq0)CSBYk7R(~DbvjNBa&?@x`\u003cp+n=6GIk|5jC@G-I+=o\u003ciz)Qpx905`-~K$Cgm9~w\",\n    \")v3h-awTxqhy\u003c5^QyE@`I02n3qa\u003cOKYP#%OQNmL=h8ucUvr^@8`D-o;F3$$J`fDhi56g4D$j8}c{lLu7o!pYT9i?xh3APe_Dl_b}\",\n    \"$1=mp8Bb(~\u003csNB=djdQ1mQt9h%^_?JA>V;Ey>4zDEKkhHLWOB5$amrV^kO^>@q%oF+&a#ymVN5z=>PlRDA+NuAIpwYM0wE==U7AB\",\n    \"M+tNDP?%?xrlx2p+PJoouo&Hf;cnM8P=J%6v4k@i+(rq=OI3lzY!wfUK#KA*sVzdsJHO=m29K5;Z`KWKbbCX&%V-mk$}vvEoH!d*\",\n    \"_AZNST-9|QH6;)0tIk7PVfU?{)r$P7Cc?>bNdj3L\u003c%O=2=)9*c-}AL3;woI+qB&cOOAOv|^5wXoDQpS5y9WW8+}W;Fy|UD2rt\u003cF=\",\n    \"H3=;L\u003c%A_6-qzKAbH2&xsw-lze|Z*aOula}`RJj1Xa7LoxzE0Ps=nLi4iXc4QE@~7ry_xoN)AJV3mI}KcS%Ttser>&or&ND1j$S}\",\n    \"05KkCS3zz{g>(NqUdCS$%iusKFX;*i3Po6kf{+Wj_4l_)wYs(2`YeHMg;X+R)fdV`NsW8v\u003cc6@BO6EN^O$G{g#i^QiHGD(BmYVh4\",\n    \"I$uryw`Wnu{DFrb%>?I^XE>+r3|H8Q4Iazd6L03bM^0PUeZb9pf@O%*7wo5~2pBOc=Bxesj9\u003cdKL;DvW2(rm\u003c{cURBH_pLF{i;\u003c;\",\n    \"wi5BPoPh5`vTy#(uSW{8W*-}Cruige&8-PF_j@Bvwbj*&>~I\u003ct-h!%z%0JuG4ru-rG#ry9UNf0?wyoq&3heLxdjqV{v1fSm;vY7E\",\n    \"Syu\",\n    )))).decode(\"utf-8\")\n\n\ndef composer_classeur(classeur: ClasseurXlsx) -> List[Tuple[str, str]]:\n    \"\"\"Fichiers XML de l'archive .xlsx, dans l'ordre o\u00f9 ils y sont rang\u00e9s.\"\"\"\n    if not classeur.feuilles:\n        raise ErreurConversion(\"Le classeur ne contient aucune feuille.\")\n    styles = TableStyles()\n    feuilles = [xml_feuille(feuille, styles, rang == classeur.onglet_actif)\n                for rang, feuille in enumerate(classeur.feuilles)]\n    type_relation = \"http://schemas.openxmlformats.org/officeDocument/2006/relationships/\"\n    type_feuille = \"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"\n    types = ['\u003cDefault Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>',\n             '\u003cDefault Extension=\"xml\" ContentType=\"application/xml\"/>']\n    types += ['\u003cOverride PartName=\"/xl/worksheets/sheet%d.xml\" ContentType=\"%s\"/>' % (rang, type_feuille)\n              for rang in range(1, len(feuilles) + 1)]\n    types += ['\u003cOverride PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-'\n              'officedocument.spreadsheetml.sheet.main+xml\"/>',\n              '\u003cOverride PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-'\n              'officedocument.spreadsheetml.styles+xml\"/>',\n              '\u003cOverride PartName=\"/xl/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-'\n              'officedocument.theme+xml\"/>',\n              '\u003cOverride PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-'\n              'package.core-properties+xml\"/>']\n    relations = ['\u003cRelationship Id=\"rId%d\" Type=\"%sworksheet\" Target=\"worksheets/sheet%d.xml\"/>' % (\n        rang, type_relation, rang) for rang in range(1, len(feuilles) + 1)]\n    relations += ['\u003cRelationship Id=\"rId%d\" Type=\"%sstyles\" Target=\"styles.xml\"/>' % (\n        len(feuilles) + 1, type_relation),\n        '\u003cRelationship Id=\"rId%d\" Type=\"%stheme\" Target=\"theme/theme1.xml\"/>' % (len(feuilles) + 2, type_relation)]\n    instant = dt.datetime.now(dt.timezone.utc).strftime(\"%Y-%m-%dT%H:%M:%SZ\")\n    proprietes = classeur.proprietes\n    return [\n        (\"[Content_Types].xml\", '\u003cTypes xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">%s\u003c/Types>'\n         % \"\".join(types)),\n        (\"_rels/.rels\", '\u003cRelationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">'\n         '\u003cRelationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/'\n         'officeDocument\" Target=\"xl/workbook.xml\"/>'\n         '\u003cRelationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/'\n         'metadata/core-properties\" Target=\"docProps/core.xml\"/>\u003c/Relationships>'),\n    ] + [(\"xl/worksheets/sheet%d.xml\" % rang, contenu) for rang, contenu in enumerate(feuilles, start=1)] + [\n        (\"xl/workbook.xml\", xml_classeur(classeur)),\n        (\"xl/_rels/workbook.xml.rels\", '\u003cRelationships xmlns=\"http://schemas.openxmlformats.org/package/2006/'\n         'relationships\">%s\u003c/Relationships>' % \"\".join(relations)),\n        (\"xl/styles.xml\", xml_styles(styles)),\n        (\"xl/theme/theme1.xml\", THEME_OFFICE),\n        (\"docProps/core.xml\", '\u003ccp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/'\n         'metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" '\n         'xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">'\n         '\u003cdc:creator>%s\u003c/dc:creator>\u003ccp:lastModifiedBy>%s\u003c/cp:lastModifiedBy>'\n         '\u003cdcterms:created xsi:type=\"dcterms:W3CDTF\">%s\u003c/dcterms:created>'\n         '\u003cdcterms:modified xsi:type=\"dcterms:W3CDTF\">%s\u003c/dcterms:modified>'\n         '\u003cdc:title>%s\u003c/dc:title>\u003cdc:subject>%s\u003c/dc:subject>\u003c/cp:coreProperties>' % (\n             echapper_xml(proprietes.auteur), echapper_xml(proprietes.auteur), instant, instant,\n             echapper_xml(proprietes.titre), echapper_xml(proprietes.sujet))),\n    ]\n\n\n# ============================================================================\n#  3. Lecture du fichier source\n# ============================================================================\n\nLigne = Tuple[int, List[Any]]       # num\u00e9ro de ligne dans la feuille, valeurs des cellules\nFeuille = Tuple[str, List[Ligne]]\n\nMAGIE_ARCHIVE_ZIP = b\"PK\\x03\\x04\"\nMAGIE_CLASSEUR_BINAIRE = b\"\\xd0\\xcf\\x11\\xe0\\xa1\\xb1\\x1a\\xe1\"\n\nLIBELLES_FORMATS = {\n    \"xml\": \"Classeur XML \u00ab Excel 2003 \u00bb\",\n    \"xlsx\": \"Classeur .xlsx\",\n    \"xls\": \"Classeur .xls (format binaire)\",\n    \"html\": \"Tableau HTML enregistr\u00e9 en .xls\",\n    \"csv\": \"Fichier texte CSV\",\n}\n\n\ndef detecter_format(chemin: str) -> str:\n    \"\"\"Reconna\u00eet le format r\u00e9el du fichier d'apr\u00e8s son contenu.\"\"\"\n    with open(chemin, \"rb\") as flux:\n        debut = flux.read(65536)\n    if debut.startswith(MAGIE_ARCHIVE_ZIP):\n        return \"xlsx\"\n    if debut.startswith(MAGIE_CLASSEUR_BINAIRE):\n        return \"xls\"\n    texte = debut.lstrip(b\"\\xef\\xbb\\xbf\\r\\n \\t\").lower()\n    tableau_html = b\"\u003ctable\" in texte and b\"\u003cworkbook\" not in texte\n    if texte.startswith((b\"\u003c!doctype html\", b\"\u003chtml\", b\"\u003ctable\")) or (\n            texte.startswith(b\"\u003c?xml\") and tableau_html):\n        return \"html\"\n    if texte.startswith(b\"\u003c?xml\") or b\"\u003cworkbook\" in texte:\n        return \"xml\"\n    return \"csv\"\n\n\ndef nom_balise(balise: str) -> str:\n    \"\"\"Nom local d'une balise XML, sans son espace de noms.\"\"\"\n    return balise.rsplit(\"}\", 1)[-1]\n\n\ndef attribut(element: ET.Element, nom: str) -> Optional[str]:\n    \"\"\"Valeur d'un attribut recherch\u00e9 par son nom local, quel que soit son espace de noms.\"\"\"\n    for cle, valeur in element.attrib.items():\n        if nom_balise(cle) == nom:\n            return valeur\n    return None\n\n\ndef valeur_cellule_xml(cellule: ET.Element) -> Any:\n    \"\"\"Valeur d'une cellule d'un classeur XML \u00ab Excel 2003 \u00bb.\"\"\"\n    for enfant in cellule:\n        if nom_balise(enfant.tag) != \"Data\":\n            continue\n        texte = \"\".join(enfant.itertext())\n        if not texte.strip():\n            return None\n        nature = attribut(enfant, \"Type\") or \"String\"\n        if nature == \"Number\":\n            try:\n                return float(texte)\n            except ValueError:\n                return texte\n        if nature == \"Boolean\":\n            return texte.strip().lower() in (\"1\", \"true\")\n        if nature == \"DateTime\":\n            try:\n                return dt.datetime.fromisoformat(texte.strip())\n            except ValueError:\n                return texte\n        return texte\n    return None\n\n\ndef lire_classeur_xml(chemin: str) -> List[Feuille]:\n    \"\"\"Lit un classeur XML \u00ab Excel 2003 \u00bb ( SpreadsheetML ), avec seulement la biblioth\u00e8que standard.\"\"\"\n    try:\n        racine = ET.parse(chemin).getroot()\n    except ET.ParseError as exc:\n        raise ErreurConversion(\"Le fichier est annonc\u00e9 comme du XML mais ne peut pas \u00eatre lu (%s).\" % exc)\n    feuilles: List[Feuille] = []\n    try:\n        for element_feuille in racine.iter():\n            if nom_balise(element_feuille.tag) != \"Worksheet\":\n                continue\n            nom = attribut(element_feuille, \"Name\") or \"Feuille %d\" % (len(feuilles) + 1)\n            lignes: List[Ligne] = []\n            for element_table in element_feuille.iter():\n                if nom_balise(element_table.tag) != \"Table\":\n                    continue\n                numero = 0\n                for rangee in element_table:\n                    if nom_balise(rangee.tag) != \"Row\":\n                        continue\n                    numero = int(attribut(rangee, \"Index\") or numero + 1)\n                    valeurs: List[Any] = []\n                    prochaine = 0\n                    for cellule in rangee:\n                        if nom_balise(cellule.tag) != \"Cell\":\n                            continue\n                        index = attribut(cellule, \"Index\")\n                        if index is not None:\n                            prochaine = int(index) - 1\n                        valeurs.extend([None] * (prochaine - len(valeurs)))\n                        valeurs.append(valeur_cellule_xml(cellule))\n                        fusion = int(attribut(cellule, \"MergeAcross\") or 0)\n                        valeurs.extend([None] * fusion)\n                        prochaine += 1 + fusion\n                    if any(valeur is not None for valeur in valeurs):\n                        lignes.append((numero, valeurs))\n            feuilles.append((nom, lignes))\n    except (ValueError, TypeError) as exc:\n        raise ErreurConversion(\"La structure du classeur XML est inattendue (%s).\" % exc)\n    return feuilles\n\n\nFORMATS_DE_DATE_INTEGRES = frozenset(\n    list(range(14, 23)) + list(range(27, 37)) + list(range(45, 48)) + list(range(50, 59)))\nMOTIF_FORMAT_CUMUL = re.compile(r\"\\[[hms]+\\]\", re.IGNORECASE)\nJETONS_DE_DATE = {\"d\", \"dd\", \"ddd\", \"dddd\", \"m\", \"mm\", \"mmm\", \"mmmm\", \"y\", \"yy\", \"yyyy\", \"h\", \"hh\",\n                  \"s\", \"ss\", \"am\", \"pm\", \"a\", \"p\", \"g\", \"gg\"}\n\n\ndef format_de_date(code: str) -> bool:\n    \"\"\"Vrai si un format de nombre affiche une date ou une heure (\u00ab jj/mm/aaaa \u00bb, \u00ab hh:mm:ss \u00bb\u2026) :\n    ses mots sont alors tous des lettres de date (d, m, y, h, s), hors textes entre guillemets.\"\"\"\n    texte = re.sub(r'\"[^\"]*\"', \"\", code)          # textes entre guillemets\n    texte = re.sub(r\"\\[[^\\]]*\\]\", \"\", texte)      # couleurs, conditions, heures cumul\u00e9es\n    texte = re.sub(r\"\\\\.\", \"\", texte)             # caract\u00e8res \u00e9chapp\u00e9s\n    jetons = re.findall(r\"[A-Za-z]+\", texte)\n    return bool(jetons) and all(jeton.lower() in JETONS_DE_DATE for jeton in jetons)\n\n\nFORMAT_DATE_INTEGRE = \"dd/mm/yyyy\"   # tient lieu de code aux formats de date int\u00e9gr\u00e9s \u00e0 Excel\n\n\ndef formats_des_cases(contenu: bytes) -> Dict[int, Optional[str]]:\n    \"\"\"\u00c0 chaque num\u00e9ro de style de case, le format de nombre qui l'accompagne (None : \u00ab Standard \u00bb).\n    Les formats de date et d'heure int\u00e9gr\u00e9s \u00e0 Excel sont rep\u00e9r\u00e9s par leur num\u00e9ro.\"\"\"\n    formats: Dict[int, Optional[str]] = {}\n    racine = ET.fromstring(contenu)\n    codes = {int(element.get(\"numFmtId\")): element.get(\"formatCode\")\n             for element in racine.iter(BALISE + \"numFmt\")}\n    combinaisons = racine.find(BALISE + \"cellXfs\")\n    if combinaisons is not None:\n        for numero, combinaison in enumerate(combinaisons):\n            identifiant = int(combinaison.get(\"numFmtId\") or 0)\n            formats[numero] = (codes.get(identifiant)\n                               or (FORMAT_DATE_INTEGRE if identifiant in FORMATS_DE_DATE_INTEGRES else None))\n    return formats\n\n\ndef valeur_case_xlsx(case: ET.Element, chaines: List[str], format_nombre: Optional[str],\n                     origine: dt.datetime) -> Any:\n    \"\"\"Valeur d'une case d'un fichier .xlsx. Les dates et heures y sont des num\u00e9ros : ils sont\n    convertis d'apr\u00e8s le format de nombre de la case ; une dur\u00e9e cumul\u00e9e (\u00ab [hh]:mm:ss \u00bb)\n    donne un timedelta, comme dans Excel.\"\"\"\n    nature = case.get(\"t\") or \"n\"\n    if nature == \"inlineStr\":\n        return \"\".join(texte.text or \"\" for texte in case.iter(BALISE + \"t\"))\n    element = case.find(BALISE + \"v\")\n    if element is None or element.text is None:\n        return None                 # case sans valeur, ou formule dont le r\u00e9sultat n'est pas m\u00e9moris\u00e9\n    texte = element.text\n    if nature == \"s\":\n        try:\n            return chaines[int(texte)]\n        except (IndexError, ValueError):\n            return None\n    if nature == \"b\":\n        return texte.strip() == \"1\"\n    if nature in (\"str\", \"e\"):      # r\u00e9sultat texte d'une formule, ou code d'erreur (\u00ab #N/A \u00bb)\n        return texte\n    try:\n        nombre = float(texte)\n    except ValueError:\n        return texte\n    if nombre.is_integer() and abs(nombre) \u003c 1e15:\n        nombre = int(nombre)\n    if format_nombre and nombre >= 0:\n        if MOTIF_FORMAT_CUMUL.search(format_nombre):\n            return dt.timedelta(seconds=round(nombre * SECONDES_PAR_JOUR))\n        if format_de_date(format_nombre):\n            seconde = round(nombre * SECONDES_PAR_JOUR)\n            if nombre \u003c 1:\n                return (dt.datetime(2000, 1, 1) + dt.timedelta(seconds=seconde)).time()\n            return origine + dt.timedelta(seconds=seconde)\n    return nombre\n\n\ndef lire_classeur_xlsx(chemin: str) -> List[Feuille]:\n    \"\"\"Lit un classeur .xlsx (archive ZIP de fichiers XML) avec la seule biblioth\u00e8que standard.\n    Une formule rend sa valeur m\u00e9moris\u00e9e ; une case vide ou une formule sans r\u00e9sultat donne None.\"\"\"\n    try:\n        with zipfile.ZipFile(chemin) as archive:\n            noms = set(archive.namelist())\n            if \"xl/workbook.xml\" not in noms:\n                genre = (\"il est au format OpenDocument (.ods)\" if \"mimetype\" in noms and b\"opendocument\"\n                         in archive.read(\"mimetype\") else \"sa structure n'est pas celle d'un classeur Excel\")\n                raise ErreurConversion(\n                    \"Ce fichier est une archive ZIP mais pas un classeur .xlsx : %s. \"\n                    \"L'enregistrer au format .xlsx depuis Excel ou LibreOffice, puis le convertir.\" % genre)\n            classeur = ET.fromstring(archive.read(\"xl/workbook.xml\"))\n            relations = {relation.get(\"Id\"): relation.get(\"Target\") or \"\"\n                         for relation in ET.fromstring(archive.read(\"xl/_rels/workbook.xml.rels\"))}\n            chaines: List[str] = []\n            if \"xl/sharedStrings.xml\" in noms:\n                chaines = [\"\".join(texte.text or \"\" for texte in item.iter(BALISE + \"t\"))\n                           for item in ET.fromstring(archive.read(\"xl/sharedStrings.xml\"))]\n            formats = formats_des_cases(archive.read(\"xl/styles.xml\")) if \"xl/styles.xml\" in noms else {}\n            origine = (dt.datetime(1904, 1, 1)\n                       if attribut(classeur.find(BALISE + \"workbookPr\"), \"date1904\") == \"1\" else ORIGINE_DATES)\n            feuilles: List[Feuille] = []\n            for element in classeur.iter(BALISE + \"sheet\"):\n                cible = relations.get(element.get(RELATION + \"id\"), \"\")\n                chemin_feuille = (cible.lstrip(\"/\") if cible.startswith(\"/\")\n                                  else posixpath.normpath(posixpath.join(\"xl\", cible)))\n                if chemin_feuille not in noms:\n                    raise ErreurConversion(\"La feuille \u00ab %s \u00bb de ce classeur .xlsx est introuvable dans \"\n                                           \"l'archive.\" % element.get(\"name\"))\n                lignes: List[Ligne] = []\n                # Les lignes sont num\u00e9rot\u00e9es d'apr\u00e8s leur attribut \u00ab r \u00bb ; sans lui, dans l'ordre du fichier.\n                for numero, rangee in enumerate(\n                        ET.fromstring(archive.read(chemin_feuille)).iter(BALISE + \"row\"), start=1):\n                    valeurs: List[Any] = []\n                    for case in rangee:\n                        if case.tag != BALISE + \"c\":\n                            continue\n                        reference = MOTIF_REFERENCE.match(case.get(\"r\") or \"\")\n                        colonne = indice_colonne(reference.group(1)) if reference else len(valeurs) + 1\n                        valeurs.extend([None] * (colonne - 1 - len(valeurs)))\n                        valeurs.append(valeur_case_xlsx(\n                            case, chaines, formats.get(int(case.get(\"s\") or 0)), origine))\n                    if any(valeur is not None and valeur != \"\" for valeur in valeurs):\n                        lignes.append((int(rangee.get(\"r\") or numero), valeurs))\n                feuilles.append((element.get(\"name\") or \"Feuille %d\" % (len(feuilles) + 1), lignes))\n    except ErreurConversion:\n        raise\n    except (OSError, KeyError, ET.ParseError, ValueError, zipfile.BadZipFile) as exc:\n        raise ErreurConversion(\"Le fichier .xlsx ne peut pas \u00eatre ouvert (%s).\" % exc)\n    return feuilles\n\n\ndef valeur_cellule_xls(cellule: Any, mode_date: int) -> Any:\n    \"\"\"Valeur d'une cellule d'un classeur .xls binaire. Les dates et les heures y sont des\n    num\u00e9ros : ils sont convertis en date et heure Python.\"\"\"\n    import xlrd\n    nature = cellule.ctype\n    if nature in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_ERROR):\n        return None\n    if nature == xlrd.XL_CELL_DATE:\n        try:\n            return xlrd.xldate_as_datetime(cellule.value, mode_date)\n        except (OverflowError, ValueError):      # num\u00e9ro trop grand pour \u00eatre une date\n            return None\n    return cellule.value      # texte, nombre ou bool\u00e9en\n\n\ndef lire_classeur_xls(chemin: str) -> List[Feuille]:\n    \"\"\"Lit un classeur .xls au format binaire, si le module xlrd est install\u00e9.\"\"\"\n    try:\n        import xlrd\n    except ImportError:\n        raise ErreurConversion(\n            \"La lecture d'un v\u00e9ritable fichier .xls (format binaire) demande le module xlrd \"\n            \"(pip install xlrd). Vous pouvez aussi ouvrir ce fichier dans Excel et l'enregistrer \"\n            \"en .xlsx.\")\n    try:\n        livre = xlrd.open_workbook(chemin)\n    except Exception as exc:\n        raise ErreurConversion(\n            \"Le fichier .xls ne peut pas \u00eatre lu (%s). S'il est prot\u00e9g\u00e9 par un mot de passe, \"\n            \"l'enregistrer d'abord sans protection.\" % exc)\n    feuilles: List[Feuille] = []\n    for element in livre.sheets():\n        lignes: List[Ligne] = []\n        for numero, rangee in enumerate(element.get_rows(), start=1):\n            valeurs = [valeur_cellule_xls(cellule, livre.datemode) for cellule in rangee]\n            if any(valeur is not None and valeur != \"\" for valeur in valeurs):\n                lignes.append((numero, valeurs))\n        feuilles.append((element.name, lignes))\n    return feuilles\n\n\ndef lire_texte(chemin: str) -> str:\n    \"\"\"Contenu d'un fichier texte, en essayant les encodages les plus courants.\"\"\"\n    with open(chemin, \"rb\") as flux:\n        contenu = flux.read()\n    if contenu.startswith((b\"\\xff\\xfe\", b\"\\xfe\\xff\")):\n        return contenu.decode(\"utf-16\")\n    for encodage in (\"utf-8-sig\", \"cp1252\", \"latin-1\"):\n        try:\n            return contenu.decode(encodage)\n        except UnicodeDecodeError:\n            continue\n    return contenu.decode(\"latin-1\", errors=\"replace\")\n\n\ndef lire_csv(chemin: str) -> List[Feuille]:\n    \"\"\"Lit un fichier CSV : le s\u00e9parateur (virgule, point-virgule, tabulation, barre verticale)\n    est choisi d'apr\u00e8s les premi\u00e8res lignes.\"\"\"\n    texte = lire_texte(chemin)\n    premieres_lignes = [ligne for ligne in texte.splitlines() if ligne.strip()][:5]\n    separateurs = (\",\", \";\", \"\\t\", \"|\")\n    separateur = max(separateurs, key=lambda marque: sum(ligne.count(marque) for ligne in premieres_lignes))\n    lignes: List[Ligne] = []\n    for numero, valeurs in enumerate(csv.reader(texte.splitlines(), delimiter=separateur), start=1):\n        if any(valeur.strip() for valeur in valeurs):\n            lignes.append((numero, valeurs))\n    return [(\"CSV\", lignes)]\n\n\nclass LecteurTableHTML(HTMLParser):\n    \"\"\"Rel\u00e8ve les lignes et les cellules des tableaux d'une page HTML (les \u003ctd> et \u003cth>),\n    y compris quand les balises fermantes \u003c/td> et \u003c/tr> sont omises, comme souvent.\"\"\"\n\n    def __init__(self) -> None:\n        super().__init__(convert_charrefs=True)\n        self.lignes: List[Ligne] = []\n        self.profondeur = 0                 # seuls les tableaux du plus haut niveau sont lus\n        self.cellules: Optional[List[Any]] = None\n        self.tampon: List[str] = []\n        self.en_cellule = False\n        self.fusion = 1                     # attribut colspan de la case en cours\n\n    def fermer_cellule(self) -> None:\n        if self.en_cellule and self.cellules is not None:\n            self.cellules.append(\" \".join(\"\".join(self.tampon).split()))\n            self.cellules.extend([None] * (self.fusion - 1))\n        self.en_cellule = False\n        self.tampon = []\n\n    def fermer_ligne(self) -> None:\n        if self.cellules is not None and any(self.cellules):\n            self.lignes.append((len(self.lignes) + 1, self.cellules))\n        self.cellules = None\n\n    def handle_starttag(self, tag: str, attributs: List[Tuple[str, Optional[str]]]) -> None:\n        if tag == \"table\":\n            self.fermer_cellule()\n            self.profondeur += 1\n        elif tag == \"tr\" and self.profondeur == 1:\n            self.fermer_cellule()\n            self.fermer_ligne()\n            self.cellules = []\n        elif tag in (\"td\", \"th\") and self.profondeur == 1 and self.cellules is not None:\n            self.fermer_cellule()\n            self.en_cellule = True\n            try:\n                self.fusion = max(1, int(dict(attributs).get(\"colspan\") or 1))\n            except ValueError:\n                self.fusion = 1\n        elif tag == \"br\" and self.en_cellule:\n            self.tampon.append(\" \")\n\n    def handle_endtag(self, tag: str) -> None:\n        if tag == \"table\":\n            self.fermer_cellule()\n            if self.profondeur == 1:        # fin d'un tableau de premier niveau\n                self.fermer_ligne()\n            self.profondeur -= 1\n        elif tag in (\"td\", \"th\"):\n            self.fermer_cellule()\n        elif tag == \"tr\":\n            self.fermer_cellule()\n            self.fermer_ligne()\n\n    def handle_data(self, donnees: str) -> None:\n        if self.en_cellule:\n            self.tampon.append(donnees)\n\n\ndef lire_html(chemin: str) -> List[Feuille]:\n    \"\"\"Lit un tableau HTML enregistr\u00e9 sous une extension de tableur (.xls, .htm), un format\n    que produisent certains boutons \u00ab Exporter vers Excel \u00bb.\"\"\"\n    lecteur = LecteurTableHTML()\n    try:\n        lecteur.feed(lire_texte(chemin))\n        lecteur.close()\n    except (ValueError, AssertionError) as exc:      # page trop mal form\u00e9e\n        raise ErreurConversion(\"Le tableau HTML de ce fichier ne peut pas \u00eatre lu (%s).\" % exc)\n    lecteur.fermer_cellule()\n    lecteur.fermer_ligne()\n    return [(\"Table\", lecteur.lignes)]\n\n\nLECTEURS = {\n    \"xml\": lire_classeur_xml,\n    \"xlsx\": lire_classeur_xlsx,\n    \"xls\": lire_classeur_xls,\n    \"html\": lire_html,\n    \"csv\": lire_csv,\n}\n\n\n# ============================================================================\n#  4. Reconnaissance des colonnes et lecture des lignes\n# ============================================================================\n\n# Colonnes reconnues et libell\u00e9s accept\u00e9s (en anglais comme en fran\u00e7ais).\nCHAMPS: Dict[str, Tuple[str, ...]] = {\n    \"date\": (\"date\", \"jour\", \"journee\"),\n    \"iris_id\": (\"iris id\", \"irisid\", \"identifiant\", \"matricule\", \"id agent\"),\n    \"nom\": (\"agent's name\", \"agents name\", \"agent name\", \"nom de l'agent\", \"nom d'agent\",\n            \"nom de l agent\", \"nom agent\", \"nom du collaborateur\", \"nom\", \"agent\",\n            \"collaborateur\", \"name\"),\n    \"equipe\": (\"agent's team\", \"agents team\", \"agent team\", \"team\", \"equipe de l'agent\",\n               \"equipe\"),\n    \"projet\": (\"project\", \"projet\", \"campagne\", \"client\"),\n    \"statut\": (\"activity\", \"activite\", \"statut\", \"status\"),\n    \"debut\": (\"start time\", \"starttime\", \"start\", \"heure de debut\", \"debut\", \"heure debut\"),\n    \"fin\": (\"stop time\", \"stoptime\", \"stop\", \"end time\", \"heure de fin\", \"fin\", \"heure fin\"),\n    \"duree\": (\"duration\", \"duree\", \"elapsed time\", \"temps\"),\n}\nALIAS_CHAMPS = {champ: tuple(normaliser_en_tete(libelle) for libelle in libelles)\n                for champ, libelles in CHAMPS.items()}\nCHAMPS_IDENTITE = (\"iris_id\", \"nom\", \"equipe\", \"projet\")\n\n\ndef champs_indispensables(colonnes: Dict[str, int]) -> bool:\n    \"\"\"Il faut un statut, un collaborateur et une dur\u00e9e (indiqu\u00e9e ou calculable).\"\"\"\n    return (\"statut\" in colonnes\n            and (\"nom\" in colonnes or \"iris_id\" in colonnes)\n            and (\"duree\" in colonnes or (\"debut\" in colonnes and \"fin\" in colonnes)))\n\n\ndef rechercher_entete(lignes: Sequence[Ligne]) -> Tuple[Optional[int], Optional[Dict[str, int]]]:\n    \"\"\"Cherche la premi\u00e8re ligne qui porte les colonnes attendues.\n    Renvoie (position dans la liste, {champ: index de colonne}), ou (None, None).\"\"\"\n    for position, (_, valeurs) in enumerate(lignes[:30]):\n        vus: Dict[str, int] = {}\n        for index, valeur in enumerate(valeurs):\n            cle = normaliser_en_tete(nettoyer_texte(valeur))\n            if cle and cle not in vus:\n                vus[cle] = index\n        colonnes: Dict[str, int] = {}\n        for champ, alias in ALIAS_CHAMPS.items():\n            for libelle in alias:\n                if libelle in vus:\n                    colonnes[champ] = vus[libelle]\n                    break\n        if champs_indispensables(colonnes):\n            return position, colonnes\n    return None, None\n\n\n@dataclass\nclass Extraction:\n    \"\"\"Fichier source lu et dont les colonnes ont \u00e9t\u00e9 reconnues.\"\"\"\n    chemin: str\n    format_entree: str\n    feuille_lue: str\n    lignes: List[Ligne]\n    position_entete: int\n    colonnes: Dict[str, int]\n\n\ndef lire_extraction(chemin: str) -> Extraction:\n    \"\"\"Lit le fichier source et rep\u00e8re la feuille et la ligne d'en-t\u00eate qui contiennent\n    les colonnes attendues.\"\"\"\n    if not os.path.isfile(chemin):\n        raise ErreurConversion(\"Fichier introuvable : %s\" % chemin)\n    try:\n        format_entree = detecter_format(chemin)\n        feuilles = LECTEURS[format_entree](chemin)\n    except OSError as exc:\n        raise ErreurConversion(\"Le fichier ne peut pas \u00eatre lu (%s).\" % exc)\n    for nom, lignes in feuilles:\n        position, colonnes = rechercher_entete(lignes)\n        if position is not None:\n            return Extraction(chemin, format_entree, nom, lignes, position, colonnes)\n    en_tetes = []\n    for _, lignes in feuilles:\n        for _, valeurs in lignes:\n            en_tetes = [nettoyer_texte(valeur) for valeur in valeurs if nettoyer_texte(valeur)]\n            if en_tetes:\n                break\n        if en_tetes:\n            break\n    raise ErreurConversion(\n        \"Aucune ligne d'en-t\u00eate reconnue dans ce fichier. En-t\u00eates rencontr\u00e9s : %s. \"\n        \"En-t\u00eates attendus : une colonne d'activit\u00e9 (Activity / Statut), une colonne de dur\u00e9e \"\n        \"(DURATION / Dur\u00e9e) ou des heures de d\u00e9but et de fin (Start time / Stop time), \"\n        \"et l'identifiant IRIS ou le nom de l'agent.\" % (\", \".join(en_tetes) or \"aucun\"))\n\n\nMOTIF_HMS = re.compile(r\"^(\\d{1,6}):(\\d{1,2})(?::(\\d{1,2}))?$\")\nMOTIF_DATE = re.compile(r\"^(\\d{1,2})[/.\\-](\\d{1,2})[/.\\-](\\d{2,4})$\")\nMOTIF_DATE_ISO = re.compile(r\"^(\\d{4})-(\\d{1,2})-(\\d{1,2})$\")\n\n\ndef decomposer_hms(texte: str) -> Optional[Tuple[int, int, int]]:\n    \"\"\"D\u00e9compose \u00ab 8:21:40 \u00bb ou \u00ab 8:21 \u00bb (heures:minutes) en (heures, minutes, secondes).\n    Renvoie None si le texte n'est pas une dur\u00e9e, ou si minutes ou secondes d\u00e9passent 59.\"\"\"\n    trouve = MOTIF_HMS.match(texte)\n    if not trouve:\n        return None\n    heures, minutes, secondes = int(trouve.group(1)), int(trouve.group(2)), int(trouve.group(3) or 0)\n    if minutes >= 60 or secondes >= 60:\n        return None\n    return heures, minutes, secondes\n\n\ndef lire_heure(valeur: Any) -> Optional[int]:\n    \"\"\"Heure de d\u00e9but ou de fin -> nombre de secondes depuis minuit (None si absente ou illisible).\"\"\"\n    if isinstance(valeur, dt.time):\n        return valeur.hour * 3600 + valeur.minute * 60 + valeur.second\n    if isinstance(valeur, dt.datetime):\n        return valeur.hour * 3600 + valeur.minute * 60 + valeur.second\n    if valeur is None or isinstance(valeur, bool):\n        return None\n    if isinstance(valeur, (int, float)):\n        return int(round((valeur % 1) * SECONDES_PAR_JOUR)) % SECONDES_PAR_JOUR\n    decoupage = decomposer_hms(nettoyer_texte(valeur))\n    if decoupage is None or decoupage[0] >= 24:\n        return None\n    return decoupage[0] * 3600 + decoupage[1] * 60 + decoupage[2]\n\n\ndef lire_duree(valeur: Any) -> Optional[int]:\n    \"\"\"Dur\u00e9e -> secondes. Accepte \u00ab 8:21:40 \u00bb, \u00ab 8:21 \u00bb (heures:minutes), un objet time ou\n    timedelta, ou un nombre qui vaut une dur\u00e9e Excel (fraction de jour). Renvoie None si la\n    dur\u00e9e est absente ou illisible.\"\"\"\n    if valeur is None or isinstance(valeur, bool):\n        return None\n    if isinstance(valeur, dt.timedelta):\n        return int(round(valeur.total_seconds()))\n    if isinstance(valeur, dt.time):\n        return valeur.hour * 3600 + valeur.minute * 60 + valeur.second\n    if isinstance(valeur, dt.datetime):\n        if valeur.year \u003c= 1904:      # dur\u00e9e Excel convertie en date par le lecteur du classeur\n            origine = dt.datetime(1899, 12, 31 if valeur.year == 1899 else 30)\n            return int(round((valeur - origine).total_seconds()))\n        return None\n    if isinstance(valeur, (int, float)):\n        return int(round(valeur * SECONDES_PAR_JOUR))\n    decoupage = decomposer_hms(nettoyer_texte(valeur))\n    if decoupage is None:\n        return None\n    return decoupage[0] * 3600 + decoupage[1] * 60 + decoupage[2]\n\n\nMOTIF_MINUTES_SECONDES = re.compile(r\"^(\\d{1,6}):(\\d{1,2})$\")\n\n\ndef lire_duree_minutes_secondes(valeur: Any) -> Optional[int]:\n    \"\"\"Autre lecture possible d'un texte en deux parties tel que \u00ab 35:07 \u00bb : 35 minutes et\n    7 secondes, au lieu de 35 heures et 7 minutes. Renvoie None pour toute autre forme.\"\"\"\n    if not isinstance(valeur, str):\n        return None\n    trouve = MOTIF_MINUTES_SECONDES.match(nettoyer_texte(valeur))\n    if not trouve or int(trouve.group(2)) >= 60:\n        return None\n    return int(trouve.group(1)) * 60 + int(trouve.group(2))\n\n\ndef date_valable(annee: int, mois: int, jour: int) -> Optional[dt.date]:\n    try:\n        return dt.date(annee, mois, jour)\n    except ValueError:\n        return None\n\n\ndef lire_date(valeur: Any, jour_dabord: bool) -> Optional[dt.date]:\n    \"\"\"Date d'une ligne -> objet date, ou None si absente ou illisible.\n    Les dates num\u00e9riques sont des num\u00e9ros de s\u00e9rie Excel ; les dates en texte sont lues\n    jour d'abord (jj/mm/aaaa) ou mois d'abord selon l'ordre convenu pour tout le fichier.\"\"\"\n    if isinstance(valeur, dt.datetime):\n        return valeur.date()\n    if isinstance(valeur, dt.date):\n        return valeur\n    if valeur is None or isinstance(valeur, bool):\n        return None\n    if isinstance(valeur, (int, float)):\n        if 1 \u003c= valeur \u003c= 80000:\n            return dt.date(1899, 12, 30) + dt.timedelta(days=int(valeur))\n        return None\n    texte = nettoyer_texte(valeur)\n    iso = MOTIF_DATE_ISO.match(texte)\n    if iso:\n        return date_valable(int(iso.group(1)), int(iso.group(2)), int(iso.group(3)))\n    if re.fullmatch(r\"\\d{8}\", texte):          # aaaa mm jj\n        return date_valable(int(texte[:4]), int(texte[4:6]), int(texte[6:]))\n    trouve = MOTIF_DATE.match(texte)\n    if not trouve:\n        return None\n    premier, deuxieme, annee = int(trouve.group(1)), int(trouve.group(2)), int(trouve.group(3))\n    if annee \u003c 100:\n        annee += 2000\n    ordres = ((premier, deuxieme), (deuxieme, premier)) if jour_dabord else ((deuxieme, premier), (premier, deuxieme))\n    for jour, mois in ordres:\n        date_ = date_valable(annee, mois, jour)\n        if date_ is not None:\n            return date_\n    return None\n\n\ndef deviner_jour_dabord(valeurs_date: Iterable[Any]) -> bool:\n    \"\"\"D\u00e9termine l'ordre de lecture des dates en texte. Le jour est plac\u00e9 en premier\n    (jj/mm/aaaa) sauf si une date du fichier ne peut se lire qu'en mois d'abord.\"\"\"\n    vue_jour_dabord = False\n    vue_mois_dabord = False\n    for valeur in valeurs_date:\n        trouve = MOTIF_DATE.match(nettoyer_texte(valeur))\n        if not trouve:\n            continue\n        premier, deuxieme = int(trouve.group(1)), int(trouve.group(2))\n        if premier > 12:\n            vue_jour_dabord = True\n        elif deuxieme > 12:\n            vue_mois_dabord = True\n    return not (vue_mois_dabord and not vue_jour_dabord)\n\n\n@dataclass\nclass Plage:\n    \"\"\"Une ligne de l'extraction : un collaborateur dans un statut, d'une heure de d\u00e9but\n    \u00e0 une heure de fin. Les dur\u00e9es sont en secondes, les heures en secondes depuis minuit.\"\"\"\n    numero: int                        # num\u00e9ro de la ligne dans la feuille source\n    cle: str                           # identifiant du collaborateur : IRIS ID, sinon nom\n    iris_id: str\n    nom: str\n    equipe: str\n    projet: str\n    statut: str\n    date: Optional[dt.date]\n    texte_date: str\n    debut: Optional[int]\n    fin: Optional[int]\n    duree: int                         # dur\u00e9e retenue\n    duree_source: Optional[int]        # dur\u00e9e indiqu\u00e9e par la colonne DURATION (None si absente ou illisible)\n    alertes: List[Tuple[str, str]] = field(default_factory=list)    # (libell\u00e9, explication)\n\n\n@dataclass\nclass LigneIgnoree:\n    \"\"\"Ligne de l'extraction qui n'a pas pu \u00eatre comptabilis\u00e9e.\"\"\"\n    numero: int\n    raison: str\n    iris_id: str = \"\"\n    nom: str = \"\"\n    statut: str = \"\"\n\n\ndef interpreter_lignes(extraction: Extraction) -> Tuple[List[Plage], List[LigneIgnoree]]:\n    \"\"\"Transforme les lignes qui suivent l'en-t\u00eate en plages de statut, avec les points\n    d'attention propres \u00e0 chaque ligne. Les lignes inexploitables sont \u00e9cart\u00e9es et list\u00e9es.\"\"\"\n    colonnes = extraction.colonnes\n    lignes_donnees = [valeurs for _, valeurs in extraction.lignes[extraction.position_entete + 1:]]\n\n    def valeur(valeurs: List[Any], champ: str) -> Any:\n        index = colonnes.get(champ)\n        if index is None or index >= len(valeurs):\n            return None\n        return valeurs[index]\n\n    jour_dabord = deviner_jour_dabord(valeur(valeurs, \"date\") for valeurs in lignes_donnees)\n\n    plages: List[Plage] = []\n    ignorees: List[LigneIgnoree] = []\n    for numero, valeurs in extraction.lignes[extraction.position_entete + 1:]:\n        brut_date = valeur(valeurs, \"date\")\n        texte_date = nettoyer_texte(brut_date)\n        iris_id = nettoyer_texte(valeur(valeurs, \"iris_id\"))\n        nom = nettoyer_texte(valeur(valeurs, \"nom\"))\n        statut = nettoyer_texte(valeur(valeurs, \"statut\"))\n        debut = lire_heure(valeur(valeurs, \"debut\"))\n        fin = lire_heure(valeur(valeurs, \"fin\"))\n        brut_duree = valeur(valeurs, \"duree\")\n        duree_source = lire_duree(brut_duree) if \"duree\" in colonnes else None\n        if duree_source is not None and duree_source \u003c 0:\n            duree_source = None\n\n        # Ligne inexploitable : ni statut, ni collaborateur, ni dur\u00e9e utilisable.\n        raison = \"\"\n        if not statut and not iris_id and not nom:\n            raison = \"ligne sans statut ni collaborateur\"\n        elif not statut:\n            raison = \"statut absent ou illisible\"\n        elif not iris_id and not nom:\n            raison = \"ni identifiant IRIS ni nom de collaborateur\"\n        elif duree_source is None and (debut is None or fin is None):\n            raison = \"dur\u00e9e ni indiqu\u00e9e ni calculable\"\n            if brut_duree not in (None, \"\"):\n                raison += \" (dur\u00e9e indiqu\u00e9e \u00ab %s \u00bb illisible, \" % nettoyer_texte(brut_duree)\n            else:\n                raison += \" (dur\u00e9e non renseign\u00e9e, \"\n            raison += \"heures de d\u00e9but ou de fin absentes ou illisibles)\"\n        if raison:\n            ignorees.append(LigneIgnoree(numero, raison, iris_id, nom, statut))\n            continue\n\n        alertes: List[Tuple[str, str]] = []\n        duree = duree_source\n        if duree is None:\n            # Pas de dur\u00e9e exploitable : on la calcule d'apr\u00e8s les heures de d\u00e9but et de fin.\n            duree = fin - debut\n            if duree \u003c 0:\n                duree += SECONDES_PAR_JOUR\n            if \"duree\" in colonnes:\n                if brut_duree in (None, \"\"):\n                    debut_phrase = \"la dur\u00e9e n'est pas renseign\u00e9e\"\n                else:\n                    debut_phrase = \"la dur\u00e9e indiqu\u00e9e \u00ab %s \u00bb est illisible\" % nettoyer_texte(brut_duree)\n                alertes.append((LIBELLE_DUREE_RECALCULEE, \"%s : elle a \u00e9t\u00e9 calcul\u00e9e d'apr\u00e8s les heures \"\n                               \"de d\u00e9but et de fin, soit %s.\" % (debut_phrase, formater_hms(duree))))\n\n        if debut is not None and fin is not None:\n            ecart = fin - debut\n            if ecart \u003c 0:\n                ecart += SECONDES_PAR_JOUR\n                alertes.append((LIBELLE_FIN_AVANT_DEBUT, \"la plage commence \u00e0 %s et se termine \u00e0 %s : \"\n                               \"elle se poursuit sans doute apr\u00e8s minuit. %s\"\n                               % (formater_hms(debut), formater_hms(fin),\n                                  \"La dur\u00e9e indiqu\u00e9e est retenue.\" if duree_source is not None\n                                  else \"Sa dur\u00e9e a \u00e9t\u00e9 calcul\u00e9e d'apr\u00e8s les heures, en ajoutant 24 heures.\")))\n            if duree_source is not None and abs(duree_source - ecart) > TOLERANCE_ECART:\n                # Un texte en deux parties, comme \u00ab 35:07 \u00bb, peut vouloir dire 35 minutes 7 secondes\n                # et non 35 heures 7 minutes : l'\u00e9cart entre les heures tranche.\n                autre_lecture = lire_duree_minutes_secondes(brut_duree)\n                if autre_lecture is not None and abs(autre_lecture - ecart) \u003c= TOLERANCE_ECART:\n                    duree_source = autre_lecture\n                    duree = autre_lecture\n                else:\n                    alertes.append((LIBELLE_DUREE_ECART, \"la dur\u00e9e indiqu\u00e9e (%s) ne correspond pas \u00e0 l'\u00e9cart \"\n                                   \"entre l'heure de fin et l'heure de d\u00e9but (%s). La dur\u00e9e indiqu\u00e9e est retenue.\"\n                                   % (formater_hms(duree_source), formater_hms(ecart))))\n\n        if duree >= SEUIL_PLAGE_LONGUE:\n            alertes.append((LIBELLE_PLAGE_LONGUE, \"le statut a \u00e9t\u00e9 maintenu %s sans interruption. La dur\u00e9e \"\n                           \"est compt\u00e9e telle quelle ; v\u00e9rifier si le statut n'a pas \u00e9t\u00e9 laiss\u00e9 ouvert.\"\n                           % formater_hms(duree)))\n\n        if duree > 0 and (debut == 0 or (fin is not None and fin >= DERNIERE_SECONDE_DU_JOUR)):\n            limites = []\n            if debut == 0:\n                limites.append(\"d\u00e9bute \u00e0 00:00:00\")\n            if fin is not None and fin >= DERNIERE_SECONDE_DU_JOUR:\n                limites.append(\"se termine \u00e0 %s\" % formater_hms(fin))\n            alertes.append((LIBELLE_LIMITES_JOURNEE, \"la plage %s, aux limites de la journ\u00e9e : le statut a \"\n                           \"peut-\u00eatre \u00e9t\u00e9 laiss\u00e9 ouvert avant la prise de poste ou apr\u00e8s la fin de poste. \"\n                           \"La dur\u00e9e est compt\u00e9e telle quelle ; \u00e0 v\u00e9rifier.\" % \" et \".join(limites)))\n\n        plages.append(Plage(\n            numero=numero, cle=iris_id or nom, iris_id=iris_id, nom=nom,\n            equipe=nettoyer_texte(valeur(valeurs, \"equipe\")),\n            projet=nettoyer_texte(valeur(valeurs, \"projet\")),\n            statut=statut,\n            date=lire_date(brut_date, jour_dabord) if brut_date is not None else None,\n            texte_date=texte_date, debut=debut, fin=fin,\n            duree=duree, duree_source=duree_source, alertes=alertes))\n\n    return plages, ignorees\n\n\ndef reperer_chevauchements(plages: List[Plage]) -> None:\n    \"\"\"Signale les plages d'un m\u00eame collaborateur qui se recouvrent sur une m\u00eame journ\u00e9e :\n    leurs dur\u00e9es sont additionn\u00e9es telles quelles, le total peut donc \u00eatre exc\u00e9dentaire.\n    Une plage qui se poursuit apr\u00e8s minuit (heure de fin inf\u00e9rieure \u00e0 l'heure de d\u00e9but)\n    est prolong\u00e9e d'une journ\u00e9e pour la comparaison.\"\"\"\n    par_jour: Dict[Tuple[str, str], List[Plage]] = defaultdict(list)\n    for plage in plages:\n        if plage.debut is not None and plage.fin is not None:\n            jour = plage.date.isoformat() if plage.date else plage.texte_date\n            par_jour[(plage.cle, jour)].append(plage)\n    for groupe in par_jour.values():\n        bornes = [(plage, plage.debut, plage.fin if plage.fin >= plage.debut else plage.fin + SECONDES_PAR_JOUR)\n                  for plage in groupe]\n        for index, (plage, debut, fin) in enumerate(bornes):\n            plus_grand = (0, None)\n            for autre, debut_autre, fin_autre in bornes[:index] + bornes[index + 1:]:\n                commun = min(fin, fin_autre) - max(debut, debut_autre)\n                if commun > plus_grand[0]:\n                    plus_grand = (commun, autre)\n            commun, autre = plus_grand\n            if autre is not None:\n                plage.alertes.append((LIBELLE_CHEVAUCHEMENT,\n                    \"se recouvre avec la ligne %d (%s de %s \u00e0 %s) sur %s. Les deux dur\u00e9es sont compt\u00e9es \"\n                    \"telles quelles : le total du collaborateur peut \u00eatre exc\u00e9dentaire de %s.\"\n                    % (autre.numero, autre.statut, formater_hms(autre.debut), formater_hms(autre.fin),\n                       formater_hms(commun), formater_hms(commun))))\n\n\n# ============================================================================\n#  5. Tableau crois\u00e9 collaborateurs x statuts\n# ============================================================================\n\nLIBELLE_IRIS_PLUSIEURS_NOMS = \"Un identifiant IRIS pour plusieurs noms\"\nLIBELLE_NOM_PLUSIEURS_IRIS = \"Un nom pour plusieurs identifiants IRIS\"\nLIBELLE_PLUSIEURS_EQUIPES = \"Un collaborateur rattach\u00e9 \u00e0 plusieurs \u00e9quipes\"\nLIBELLE_LIGNE_IGNOREE = \"Ligne ignor\u00e9e\"\n\n\n@dataclass\nclass Collaborateur:\n    \"\"\"Un collaborateur et la dur\u00e9e pass\u00e9e dans chaque statut (en secondes).\"\"\"\n    cle: str                                  # identifiant IRIS, sinon nom du collaborateur\n    iris_id: str = \"\"\n    noms: List[str] = field(default_factory=list)\n    equipes: List[str] = field(default_factory=list)\n    projets: List[str] = field(default_factory=list)\n    durees: Dict[str, int] = field(default_factory=dict)\n\n    @property\n    def nom(self) -> str:\n        return self.noms[0] if self.noms else \"\"\n\n    @property\n    def equipe(self) -> str:\n        return \" / \".join(self.equipes)\n\n    @property\n    def projet(self) -> str:\n        return \" / \".join(self.projets)\n\n    @property\n    def total(self) -> int:\n        return sum(self.durees.values())\n\n\n@dataclass\nclass PointAttention:\n    \"\"\"Point d'attention relev\u00e9 dans le fichier source et d\u00e9taill\u00e9 dans la feuille \u00ab Contr\u00f4le \u00bb.\"\"\"\n    libelle: str\n    precision: str\n    numero: Optional[int] = None       # ligne du fichier source (None pour un point portant sur un collaborateur)\n    iris_id: str = \"\"\n    nom: str = \"\"\n    date: Optional[dt.date] = None\n    statut: str = \"\"\n    debut: Optional[int] = None\n    fin: Optional[int] = None\n    duree: Optional[int] = None\n\n\n@dataclass\nclass Chiffre:\n    \"\"\"Ligne de la rubrique \u00ab Chiffres de la conversion \u00bb.\"\"\"\n    libelle: str\n    valeur: Any\n    precision: str\n    nature: str = \"texte\"              # texte, nombre, duree ou ecart (dur\u00e9e devant \u00eatre \u00e0 z\u00e9ro)\n\n\n@dataclass\nclass ModeleTableau:\n    \"\"\"Tout ce que le classeur de sortie doit contenir.\"\"\"\n    fichier: str\n    format_entree: str\n    feuille_lue: str\n    periode: str\n    agents: List[Collaborateur]\n    statuts: List[str]\n    totaux_statuts: Dict[str, int]\n    total_general: int\n    marques: Set[Tuple[str, str]]\n    champs_identite: Tuple[str, ...]\n    colonnes_source: Dict[str, int]\n    plages: List[Plage]\n    chiffres: List[Chiffre]\n    points: List[PointAttention]\n    notes: List[Tuple[str, str]]\n\n\ndef texte_periode(plages: List[Plage]) -> str:\n    \"\"\"P\u00e9riode couverte par le fichier, d'apr\u00e8s les dates lisibles.\"\"\"\n    journees = sorted({plage.date for plage in plages if plage.date is not None})\n    if not journees:\n        return \"P\u00e9riode non pr\u00e9cis\u00e9e (date absente ou illisible)\"\n    if len(journees) == 1:\n        return \"Journ\u00e9e du %s\" % formater_date(journees[0])\n    return \"Du %s au %s, soit %d journ\u00e9es\" % (\n        formater_date(journees[0]), formater_date(journees[-1]), len(journees))\n\n\ndef construire_modele(extraction: Extraction, plages: List[Plage], ignorees: List[LigneIgnoree],\n                      ordre_statuts: str, mode_duree: str) -> ModeleTableau:\n    \"\"\"Regroupe les plages en un tableau collaborateurs x statuts et r\u00e9dige les chiffres,\n    les points d'attention et les notes des feuilles \u00ab Contr\u00f4le \u00bb et \u00ab D\u00e9tail \u00bb.\"\"\"\n    agents: \"OrderedDict[str, Collaborateur]\" = OrderedDict()\n    apparition: \"OrderedDict[str, None]\" = OrderedDict()\n    marques: Set[Tuple[str, str]] = set()\n    total_plages = 0\n    for plage in plages:\n        agent = agents.get(plage.cle)\n        if agent is None:\n            agent = Collaborateur(cle=plage.cle, iris_id=plage.iris_id)\n            agents[plage.cle] = agent\n        for valeur, liste in ((plage.nom, agent.noms), (plage.equipe, agent.equipes),\n                              (plage.projet, agent.projets)):\n            if valeur and valeur not in liste:\n                liste.append(valeur)\n        apparition.setdefault(plage.statut, None)\n        agent.durees[plage.statut] = agent.durees.get(plage.statut, 0) + plage.duree\n        total_plages += plage.duree\n        if plage.alertes:\n            marques.add((plage.cle, plage.statut))\n\n    totaux_statuts = {statut: 0 for statut in apparition}\n    for agent in agents.values():\n        for statut, duree in agent.durees.items():\n            totaux_statuts[statut] += duree\n    total_general = sum(totaux_statuts.values())\n    statuts = list(apparition)\n    if ordre_statuts == \"duree\":\n        statuts.sort(key=lambda statut: (-totaux_statuts[statut], cle_tri(statut)))\n    elif ordre_statuts == \"alpha\":\n        statuts.sort(key=cle_tri)\n    liste_agents = sorted(agents.values(), key=lambda agent: (cle_tri(agent.equipe), cle_tri(agent.nom)))\n\n    # Points d'attention : d'abord ceux des plages (un par signalement), puis ceux des identit\u00e9s,\n    # puis les lignes \u00e9cart\u00e9es.\n    points: List[PointAttention] = []\n    for plage in plages:\n        for libelle, explication in plage.alertes:\n            points.append(PointAttention(\n                libelle=libelle, precision=explication,\n                numero=plage.numero, iris_id=plage.iris_id, nom=plage.nom, date=plage.date,\n                statut=plage.statut, debut=plage.debut, fin=plage.fin, duree=plage.duree))\n    par_nom: Dict[str, List[Collaborateur]] = defaultdict(list)\n    for agent in agents.values():\n        if agent.iris_id:\n            for nom in agent.noms:\n                par_nom[nom].append(agent)\n        if len(agent.noms) > 1:\n            points.append(PointAttention(\n                libelle=LIBELLE_IRIS_PLUSIEURS_NOMS,\n                precision=\"l'identifiant IRIS %s est associ\u00e9 \u00e0 plusieurs noms (%s) : les dur\u00e9es sont \"\n                \"regroup\u00e9es dans une seule ligne et le premier nom est affich\u00e9.\"\n                % (agent.iris_id, \" ; \".join(agent.noms)),\n                iris_id=agent.iris_id, nom=agent.nom))\n        if len(agent.equipes) > 1:\n            points.append(PointAttention(\n                libelle=LIBELLE_PLUSIEURS_EQUIPES,\n                precision=\"le collaborateur est rattach\u00e9 \u00e0 %d \u00e9quipes (%s) : elles sont affich\u00e9es \"\n                \"toutes les deux, dans leur ordre d'apparition.\" % (len(agent.equipes), agent.equipe),\n                iris_id=agent.iris_id, nom=agent.nom))\n    for nom, liste in par_nom.items():\n        if len(liste) > 1:\n            points.append(PointAttention(\n                libelle=LIBELLE_NOM_PLUSIEURS_IRIS,\n                precision=\"le nom \u00ab %s \u00bb est port\u00e9 par %d collaborateurs distincts (%s) : les dur\u00e9es \"\n                \"sont compt\u00e9es s\u00e9par\u00e9ment, une ligne du tableau par collaborateur.\"\n                % (nom, len(liste), \" ; \".join(sorted(agent.iris_id for agent in liste))),\n                nom=nom))\n    for ignoree in ignorees:\n        points.append(PointAttention(\n            libelle=LIBELLE_LIGNE_IGNOREE,\n            precision=\"ligne %d : %s.\" % (ignoree.numero, ignoree.raison),\n            numero=ignoree.numero, iris_id=ignoree.iris_id, nom=ignoree.nom, statut=ignoree.statut))\n    points.sort(key=lambda point: (point.numero is None, point.numero or 0, cle_tri(point.libelle)))\n\n    champs_identite = tuple(champ for champ in CHAMPS_IDENTITE if champ in extraction.colonnes)\n    equipes = sorted({equipe for agent in liste_agents for equipe in agent.equipes}, key=cle_tri)\n    projets = sorted({projet for agent in liste_agents for projet in agent.projets}, key=cle_tri)\n\n    chiffres = [Chiffre(\"Fichier source\", os.path.basename(extraction.chemin),\n                        \"fichier converti, ouvert en lecture seule\"),\n                Chiffre(\"Format d\u00e9tect\u00e9\", LIBELLES_FORMATS[extraction.format_entree],\n                        \"reconnu d'apr\u00e8s le contenu du fichier, et non d'apr\u00e8s son extension\"),\n                Chiffre(\"Feuille lue\", extraction.feuille_lue,\n                        \"feuille du fichier source qui porte les colonnes attendues\"),\n                Chiffre(\"Conversion r\u00e9alis\u00e9e le\",\n                        dt.datetime.now().strftime(\"%d/%m/%Y %H:%M:%S\"),\n                        \"date et heure de lancement de la conversion\"),\n                Chiffre(\"P\u00e9riode couverte\", texte_periode(plages),\n                        \"dates du fichier source lues au format jour/mois/ann\u00e9e\"),\n                Chiffre(\"Plages de statut comptabilis\u00e9es\", len(plages),\n                        \"lignes de l'extraction additionn\u00e9es, une par plage de statut\", \"nombre\"),\n                Chiffre(\"Collaborateurs\", len(liste_agents), \"lignes du tableau de suivi\", \"nombre\"),\n                Chiffre(\"Statuts\", len(statuts), \"colonnes de statuts du tableau de suivi\", \"nombre\")]\n    if \"equipe\" in extraction.colonnes:\n        chiffres.append(Chiffre(\"\u00c9quipes\", len(equipes), \"d'apr\u00e8s la colonne des \u00e9quipes\", \"nombre\"))\n    if \"projet\" in extraction.colonnes:\n        chiffres.append(Chiffre(\"Projets\", len(projets), \"d'apr\u00e8s la colonne des projets\", \"nombre\"))\n    chiffres += [\n        Chiffre(\"Lignes ignor\u00e9es\", len(ignorees),\n                \"lignes \u00e9cart\u00e9es, d\u00e9taill\u00e9es dans la liste des points d'attention\" if ignorees\n                else \"aucune ligne du fichier source n'a \u00e9t\u00e9 \u00e9cart\u00e9e\", \"nombre\"),\n        Chiffre(\"Origine des dur\u00e9es\",\n                \"Colonne DURATION de l'extraction\" if \"duree\" in extraction.colonnes\n                else \"Calcul\u00e9e : heure de fin moins heure de d\u00e9but\",\n                \"la dur\u00e9e indiqu\u00e9e par la plateforme est retenue, m\u00eame si elle diff\u00e8re de l'\u00e9cart entre \"\n                \"les heures\" if \"duree\" in extraction.colonnes\n                else \"le fichier source ne comporte pas de colonne de dur\u00e9e\"),\n        Chiffre(\"Dur\u00e9e totale des plages lues\", total_plages,\n                \"somme des dur\u00e9es des %d plages\" % len(plages), \"duree\"),\n        Chiffre(\"Dur\u00e9e totale du tableau\", total_general,\n                \"somme de toutes les cases de la feuille \u00ab Suivi statuts \u00bb\", \"duree\"),\n        Chiffre(\"\u00c9cart entre les deux totaux\", total_general - total_plages,\n                \"doit \u00eatre \u00e0 00:00:00 : aucune plage perdue ni compt\u00e9e deux fois\", \"ecart\"),\n        Chiffre(\"Dur\u00e9es \u00e9crites comme\",\n                \"valeurs horaires d'Excel, au format [hh]:mm:ss\" if mode_duree == \"heure\"\n                else \"texte au format hh:mm:ss\",\n                \"elles s'affichent en hh:mm:ss et restent utilisables dans les calculs\"\n                if mode_duree == \"heure\" else \"option --duree texte : \u00e0 convertir en dur\u00e9e avant tout calcul\"),\n        Chiffre(\"Points d'attention\", len(points),\n                \"points d\u00e9taill\u00e9s dans la liste ci-dessous\" if points\n                else \"aucune anomalie relev\u00e9e dans le fichier source\", \"nombre\")]\n\n    if mode_duree == \"heure\":\n        note_durees = (\"Dur\u00e9es au format hh:mm:ss\",\n                       \"Chaque dur\u00e9e est une valeur horaire d'Excel affich\u00e9e au format [hh]:mm:ss : elle \"\n                       \"se lit \u00ab 08:21:40 \u00bb (8 heures 21 minutes 40 secondes) et se comporte comme une \"\n                       \"dur\u00e9e dans les calculs (somme, moyenne, comparaison). Les heures continuent \"\n                       \"d'\u00eatre cumul\u00e9es au-del\u00e0 de 24 h : 456:28:45 se lit 456 heures 28 minutes 45 secondes.\")\n        note_barre = (\"Barre de formule\",\n                      \"Dans la barre de formule, Excel repr\u00e9sente une dur\u00e9e de 24 h ou plus par une date \"\n                      \"des premiers jours de janvier 1900 (par exemple \u00ab 03/01/1900 08:21:40 \u00bb pour \"\n                      \"80:21:40). C'est la repr\u00e9sentation interne des dur\u00e9es d'Excel : la case reste bien \"\n                      \"une dur\u00e9e.\")\n    else:\n        note_durees = (\"Dur\u00e9es au format hh:mm:ss\",\n                       \"Chaque dur\u00e9e est \u00e9crite sous forme de texte au format hh:mm:ss (option \"\n                       \"--duree texte) : elle se lit \u00ab 08:21:40 \u00bb mais n'entre pas directement dans un \"\n                       \"calcul. Pour additionner ou comparer des dur\u00e9es, utiliser le mode par d\u00e9faut \"\n                       \"(option --duree heure).\")\n        note_barre = None\n    notes = [note_durees]\n    if note_barre:\n        notes.append(note_barre)\n    notes += [\n        (\"Dur\u00e9e en heures d\u00e9cimales\",\n         \"Pour obtenir une dur\u00e9e en heures d\u00e9cimales, la multiplier par 24 (par exemple =E5*24) et \"\n         \"appliquer un format de nombre : 08:21:40 donne ainsi 8,36 heures.\"),\n        (\"Totaux\",\n         \"La ligne TOTAL et la colonne TOTAL sont des valeurs calcul\u00e9es pendant la conversion, et non \"\n         \"des formules : elles restent identiques dans tous les logiciels, mais ne se recalculent pas \"\n         \"si des cases du tableau sont modifi\u00e9es.\"),\n        (\"Dur\u00e9es en orange\",\n         \"Une dur\u00e9e \u00e9crite en orange signale que la ou les plages correspondantes font l'objet d'un \"\n         \"point d'attention (rubrique \u00ab Points d'attention \u00bb de cette feuille), par exemple un statut \"\n         \"rest\u00e9 ouvert de 00:00:00 \u00e0 23:59:59. La dur\u00e9e est compt\u00e9e telle quelle.\"),\n        (\"Dur\u00e9es nulles\",\n         \"Une dur\u00e9e nulle est affich\u00e9e \u00ab 00:00:00 \u00bb en gris clair : le collaborateur n'a pass\u00e9 aucun \"\n         \"temps dans ce statut.\"),\n        (\"Feuille \u00ab D\u00e9tail \u00bb\",\n         \"La feuille \u00ab D\u00e9tail \u00bb reprend toutes les plages de statut, dans l'ordre du fichier source, \"\n         \"avec de v\u00e9ritables valeurs de date et d'heure : c'est la feuille \u00e0 utiliser pour un tableau \"\n         \"crois\u00e9 dynamique, un filtre ou un tri.\"),\n        (\"Tri des lignes et des colonnes\",\n         \"Les collaborateurs sont tri\u00e9s par \u00e9quipe puis par nom, sans tenir compte de la casse ni des \"\n         \"accents. Les statuts sont tri\u00e9s par ordre alphab\u00e9tique ; au lancement de l'outil, l'option \"\n         \"--ordre duree les classe par dur\u00e9e totale d\u00e9croissante et l'option --ordre source conserve \"\n         \"l'ordre d'apparition dans le fichier.\"),\n        (\"Identifiant IRIS\",\n         \"L'identifiant IRIS est conserv\u00e9 sous forme de texte, comme dans le fichier source, pour rester \"\n         \"comparable aux autres exports de la plateforme. Excel peut le signaler par un petit triangle \"\n         \"vert (\u00ab nombre stock\u00e9 sous forme de texte \u00bb) : ce n'est pas une erreur.\"),\n    ]\n\n    return ModeleTableau(\n        fichier=os.path.basename(extraction.chemin), format_entree=extraction.format_entree,\n        feuille_lue=extraction.feuille_lue, periode=texte_periode(plages),\n        agents=liste_agents, statuts=statuts, totaux_statuts=totaux_statuts,\n        total_general=total_general, marques=marques, champs_identite=champs_identite,\n        colonnes_source=dict(extraction.colonnes),\n        plages=plages, chiffres=chiffres, points=points, notes=notes)\n\n\n# ============================================================================\n#  6. \u00c9criture du classeur Excel\n# ============================================================================\n\n# ---- Palette et polices (la police est celle du fichier source) ----\nPOLICE = \"Calibri\"\nPRIMAIRE = \"1B2A4A\"\nPRIMAIRE_CLAIR = \"D6E4F0\"\nTEXTE = \"37352F\"\nTEXTE_ATTENUE = \"8C8A84\"\nFILET = \"E9E9E8\"\nBANDEAU = \"F7F7F5\"\nBLANC = \"FFFFFF\"\nATTENTION = \"D4820A\"\nPOSITIF = \"1B7D46\"\nNEGATIF = \"C0392B\"\n\n# Rep\u00e8re des feuilles de pr\u00e9sentation : marge dans la colonne A, titre en ligne 2,\n# sous-titre en ligne 3, en-t\u00eates en ligne 4, donn\u00e9es \u00e0 partir de la ligne 5.\nPREMIERE_COLONNE = 2\nLIGNE_TITRE = 2\nLIGNE_SOUS_TITRE = 3\nLIGNE_ENTETE = 4\nLIGNE_PREMIERE_DONNEE = 5\nHAUTEUR_LIGNE = 22\n\nPOLICE_TITRE = Police(nom=POLICE, taille=16, gras=True, couleur=PRIMAIRE)\nPOLICE_SOUS_TITRE = Police(nom=POLICE, taille=11, couleur=TEXTE_ATTENUE)\nPOLICE_ENTETE = Police(nom=POLICE, taille=11, gras=True, couleur=BLANC)\nPOLICE_TEXTE = Police(nom=POLICE, taille=11, couleur=TEXTE)\nPOLICE_TOTAL = Police(nom=POLICE, taille=11, gras=True, couleur=PRIMAIRE)\nPOLICE_DUREE_NULLE = Police(nom=POLICE, taille=11, couleur=TEXTE_ATTENUE)\nPOLICE_ALERTE = Police(nom=POLICE, taille=11, couleur=ATTENTION)\nPOLICE_ALERTE_GRAS = Police(nom=POLICE, taille=11, gras=True, couleur=ATTENTION)\nPOLICE_ECART_OK = Police(nom=POLICE, taille=11, gras=True, couleur=POSITIF)\nPOLICE_ECART_KO = Police(nom=POLICE, taille=11, gras=True, couleur=NEGATIF)\nPOLICE_SECTION = Police(nom=POLICE, taille=12, gras=True, couleur=PRIMAIRE)\nPOLICE_LIBELLE = Police(nom=POLICE, taille=11, gras=True, couleur=TEXTE)\nPOLICE_EXPLICATION = Police(nom=POLICE, taille=10, italique=True, couleur=TEXTE)\nPOLICE_PIED = Police(nom=POLICE, taille=9, couleur=TEXTE_ATTENUE)\n\nAPLAT_ENTETE = Aplat(\"uni\", couleur=PRIMAIRE)\nAPLAT_TOTAL = Aplat(\"uni\", couleur=PRIMAIRE_CLAIR)\nAPLAT_BANDEAU = Aplat(\"uni\", couleur=BANDEAU)\nAPLAT_BLANC = Aplat(\"uni\", couleur=BLANC)\n\nALIGN_GAUCHE = Alignement(horizontal=\"left\", vertical=\"center\")\nALIGN_DROITE = Alignement(horizontal=\"right\", vertical=\"center\")\nALIGN_CENTRE = Alignement(horizontal=\"center\", vertical=\"center\")\nALIGN_ENTETE = Alignement(horizontal=\"center\", vertical=\"center\", retour_ligne=True)\nALIGN_GAUCHE_HAUT = Alignement(horizontal=\"left\", vertical=\"top\", retour_ligne=True)\nALIGN_GAUCHE_RETOUR = Alignement(horizontal=\"left\", vertical=\"center\", retour_ligne=True)\nALIGN_DROITE_HAUT = Alignement(horizontal=\"right\", vertical=\"top\")\n\nFILET_BAS = Bordure(bas=Trait(style=\"thin\", couleur=FILET))\nFILET_HAUT = Bordure(haut=Trait(style=\"medium\", couleur=PRIMAIRE_CLAIR))\n\nSTYLE_TITRE = {\"police\": POLICE_TITRE, \"alignement\": ALIGN_GAUCHE}\nSTYLE_SOUS_TITRE = {\"police\": POLICE_SOUS_TITRE, \"alignement\": ALIGN_GAUCHE}\nSTYLE_ENTETE = {\"police\": POLICE_ENTETE, \"aplat\": APLAT_ENTETE, \"alignement\": ALIGN_ENTETE, \"bordure\": FILET_BAS}\nSTYLE_ENTETE_GAUCHE = dict(STYLE_ENTETE, alignement=ALIGN_GAUCHE)\nSTYLE_PIED = {\"police\": POLICE_PIED, \"alignement\": ALIGN_GAUCHE}\nSTYLE_SECTION = {\"police\": POLICE_SECTION, \"alignement\": Alignement(horizontal=\"left\", vertical=\"center\")}\nSTYLE_TOTAL_LIGNE = {\"police\": POLICE_TOTAL, \"aplat\": APLAT_TOTAL, \"alignement\": ALIGN_DROITE, \"bordure\": FILET_HAUT}\nSTYLE_TOTAL_COLONNE = {\"police\": POLICE_TOTAL, \"aplat\": APLAT_TOTAL, \"alignement\": ALIGN_DROITE, \"bordure\": FILET_BAS}\nSTYLE_EXPLICATION = {\"police\": POLICE_EXPLICATION, \"alignement\": ALIGN_GAUCHE_HAUT, \"bordure\": FILET_BAS}\n\n\ndef style_ligne(bandeau: bool, alignement: Alignement = ALIGN_GAUCHE,\n                police: Police = POLICE_TEXTE) -> Dict[str, Any]:\n    \"\"\"Style d'une case de donn\u00e9es : blanc ou gris clair une ligne sur deux, filet fin en bas.\"\"\"\n    return {\"police\": police, \"aplat\": APLAT_BANDEAU if bandeau else APLAT_BLANC,\n            \"alignement\": alignement, \"bordure\": FILET_BAS}\n\n\ndef poser(ws: FeuilleXlsx, reference: str, valeur: Any, style: Optional[Dict[str, Any]] = None,\n          format_nombre: Optional[str] = None) -> Case:\n    \"\"\"\u00c9crit une valeur dans une case et applique son style. Un texte du fichier source\n    commen\u00e7ant par \u00ab = \u00bb reste du texte pur : il ne devient jamais une formule.\"\"\"\n    case = ws[reference]\n    case.valeur = valeur\n    if format_nombre:\n        case.format_nombre = format_nombre\n    for nom, objet in (style or {}).items():\n        setattr(case, nom, objet)\n    return case\n\n\ndef poser_fusion(ws: FeuilleXlsx, ligne: int, colonne_debut: int, colonne_fin: int, valeur: Any,\n                 style: Optional[Dict[str, Any]] = None) -> Case:\n    \"\"\"\u00c9crit une valeur dans une plage fusionn\u00e9e d'une m\u00eame ligne. Le style est pos\u00e9 sur\n    toutes les cases de la plage pour que le fond et les filets couvrent toute la largeur.\"\"\"\n    ws.fusionner(ligne, colonne_debut, colonne_fin)\n    for colonne in range(colonne_debut, colonne_fin + 1):\n        case = ws.case(ligne, colonne)\n        for nom, objet in (style or {}).items():\n            setattr(case, nom, objet)\n    return poser(ws, \"%s%d\" % (lettre_colonne(colonne_debut), ligne), valeur)\n\n\ndef valeur_duree(secondes: Optional[int], mode_duree: str) -> Any:\n    \"\"\"Valeur \u00e0 \u00e9crire dans une case de dur\u00e9e : fraction de jour (valeur horaire d'Excel)\n    ou texte \u00ab hh:mm:ss \u00bb. Renvoie None (case vide) pour une dur\u00e9e absente.\"\"\"\n    if secondes is None:\n        return None\n    if mode_duree == \"texte\":\n        return formater_hms(secondes)\n    return secondes / SECONDES_PAR_JOUR\n\n\ndef format_duree(mode_duree: str) -> Optional[str]:\n    \"\"\"Format de nombre \u00e0 appliquer \u00e0 une case de dur\u00e9e (aucun pour une dur\u00e9e \u00e9crite en texte).\"\"\"\n    return FORMAT_DUREE if mode_duree == \"heure\" else None\n\n\ndef valeur_heure(secondes: Optional[int], mode_duree: str) -> Any:\n    \"\"\"Valeur \u00e0 \u00e9crire pour une heure de d\u00e9but ou de fin.\"\"\"\n    if secondes is None:\n        return None\n    if mode_duree == \"texte\":\n        return formater_hms(secondes)\n    return secondes / SECONDES_PAR_JOUR\n\n\ndef format_heure(mode_duree: str) -> Optional[str]:\n    return FORMAT_HEURE if mode_duree == \"heure\" else None\n\n\ndef configurer_impression(ws: FeuilleXlsx, portrait: bool = False,\n                          lignes_a_repeter: Optional[Tuple[int, int]] = None) -> None:\n    \"\"\"Mise en page : le tableau tient dans la largeur d'une page A4, la hauteur reste libre\n    et les lignes d'en-t\u00eate se r\u00e9p\u00e8tent d'une page \u00e0 l'autre.\"\"\"\n    mise_en_page = ws.mise_en_page\n    mise_en_page.orientation = \"portrait\" if portrait else \"landscape\"\n    mise_en_page.papier = PAPIER_A4\n    mise_en_page.ajuster_a_la_page = True\n    mise_en_page.ajuster_largeur = 1\n    mise_en_page.ajuster_hauteur = 0\n    ws.lignes_a_repeter = lignes_a_repeter\n\n\nLIBELLES_IDENTITE = {\"iris_id\": \"IRIS ID\", \"nom\": \"Collaborateur\", \"equipe\": \"\u00c9quipe\", \"projet\": \"Projet\"}\n\n\ndef texte_identite(agent: Collaborateur, champ: str) -> str:\n    \"\"\"Valeur d'une case d'identit\u00e9 (IRIS ID, nom, \u00e9quipe ou projet) pour un collaborateur.\"\"\"\n    if champ == \"iris_id\":\n        return agent.iris_id\n    if champ == \"nom\":\n        return agent.nom\n    if champ == \"equipe\":\n        return agent.equipe\n    return agent.projet\n\n\ndef ecrire_feuille_suivi(ws: FeuilleXlsx, modele: ModeleTableau, mode_duree: str) -> None:\n    \"\"\"Feuille principale : une ligne par collaborateur, une colonne par statut, la dur\u00e9e\n    pass\u00e9e dans chaque statut, une colonne TOTAL et une ligne TOTAL.\"\"\"\n    identite = modele.champs_identite\n    colonne_statut = PREMIERE_COLONNE + len(identite)\n    colonne_total = colonne_statut + len(modele.statuts)\n    lettre_total = lettre_colonne(colonne_total)\n    ligne_total = LIGNE_PREMIERE_DONNEE + len(modele.agents)\n\n    ws.affichage.grille = False\n    ws.proprietes.couleur_onglet = PRIMAIRE\n    ws.largeurs[1].largeur = 3\n    ws.hauteurs[1].hauteur = 15\n\n    # Titre et sous-titre, fusionn\u00e9s sur toute la largeur du tableau.\n    for ligne, hauteur in ((LIGNE_TITRE, 28), (LIGNE_SOUS_TITRE, 20)):\n        ws.fusionner(ligne, PREMIERE_COLONNE, colonne_total)\n        ws.hauteurs[ligne].hauteur = hauteur\n    poser(ws, \"B%d\" % LIGNE_TITRE, \"Suivi des statuts des collaborateurs\", STYLE_TITRE)\n    projets = sorted({projet for agent in modele.agents for projet in agent.projets}, key=cle_tri)\n    sous_titre = [modele.periode]\n    if projets:\n        sous_titre.append(\"Projet : \" + \" ; \".join(projets))\n    sous_titre.append(\"Dur\u00e9e pass\u00e9e dans chaque statut, au format hh:mm:ss\")\n    poser(ws, \"B%d\" % LIGNE_SOUS_TITRE, \"   |   \".join(sous_titre), STYLE_SOUS_TITRE)\n\n    # Ligne d'en-t\u00eate.\n    for decalage, champ in enumerate(identite):\n        poser(ws, \"%s%d\" % (lettre_colonne(PREMIERE_COLONNE + decalage), LIGNE_ENTETE),\n              LIBELLES_IDENTITE[champ], STYLE_ENTETE)\n    for decalage, statut in enumerate(modele.statuts):\n        poser(ws, \"%s%d\" % (lettre_colonne(colonne_statut + decalage), LIGNE_ENTETE), statut, STYLE_ENTETE)\n    poser(ws, \"%s%d\" % (lettre_total, LIGNE_ENTETE), \"TOTAL\", STYLE_ENTETE)\n    ws.hauteurs[LIGNE_ENTETE].hauteur = 28\n\n    # Une ligne par collaborateur.\n    for index, agent in enumerate(modele.agents):\n        ligne = LIGNE_PREMIERE_DONNEE + index\n        bandeau = index % 2 == 1\n        for decalage, champ in enumerate(identite):\n            poser(ws, \"%s%d\" % (lettre_colonne(PREMIERE_COLONNE + decalage), ligne),\n                  texte_identite(agent, champ), style_ligne(bandeau))\n        for decalage, statut in enumerate(modele.statuts):\n            duree = agent.durees.get(statut, 0)\n            case = poser(ws, \"%s%d\" % (lettre_colonne(colonne_statut + decalage), ligne),\n                            valeur_duree(duree, mode_duree), style_ligne(bandeau, ALIGN_DROITE),\n                            format_duree(mode_duree))\n            if (agent.cle, statut) in modele.marques:\n                case.police = POLICE_ALERTE\n            elif duree == 0:\n                case.police = POLICE_DUREE_NULLE\n        poser(ws, \"%s%d\" % (lettre_total, ligne), valeur_duree(agent.total, mode_duree),\n              STYLE_TOTAL_COLONNE, format_duree(mode_duree))\n        ws.hauteurs[ligne].hauteur = HAUTEUR_LIGNE\n\n    # Ligne des totaux par statut et total g\u00e9n\u00e9ral.\n    if len(identite) > 1:\n        ws.fusionner(ligne_total, PREMIERE_COLONNE, colonne_statut - 1)\n    poser(ws, \"%s%d\" % (lettre_colonne(PREMIERE_COLONNE), ligne_total), \"TOTAL\",\n          {\"police\": POLICE_TOTAL, \"aplat\": APLAT_TOTAL, \"alignement\": ALIGN_DROITE, \"bordure\": FILET_HAUT})\n    for decalage, statut in enumerate(modele.statuts):\n        poser(ws, \"%s%d\" % (lettre_colonne(colonne_statut + decalage), ligne_total),\n              valeur_duree(modele.totaux_statuts[statut], mode_duree), STYLE_TOTAL_LIGNE,\n              format_duree(mode_duree))\n    poser(ws, \"%s%d\" % (lettre_total, ligne_total), valeur_duree(modele.total_general, mode_duree),\n          STYLE_TOTAL_LIGNE, format_duree(mode_duree))\n    ws.hauteurs[ligne_total].hauteur = 26\n\n    # Pied du tableau : provenance des donn\u00e9es et renvoi vers la feuille \u00ab Contr\u00f4le \u00bb.\n    ligne_pied = ligne_total + 2\n    poser(ws, \"B%d\" % ligne_pied,\n          \"Source : %s \u2014 %d plages de statut, %d collaborateurs, %d statuts.\"\n          % (modele.fichier, len(modele.plages), len(modele.agents), len(modele.statuts)), STYLE_PIED)\n    if modele.points:\n        ligne_pied += 1\n        signalees = len({point.numero for point in modele.points\n                         if point.numero is not None and point.libelle != LIBELLE_LIGNE_IGNOREE})\n        poser(ws, \"B%d\" % ligne_pied,\n              (\"%d plages de statut signal\u00e9es, \" % signalees if signalees else \"\")\n              + \"%d points d'attention : voir la feuille \u00ab Contr\u00f4le \u00bb.\" % len(modele.points), STYLE_PIED)\n\n    # Largeur des colonnes adapt\u00e9e au texte le plus large.\n    for decalage, champ in enumerate(identite):\n        textes = [LIBELLES_IDENTITE[champ]] + [texte_identite(agent, champ) for agent in modele.agents]\n        ws.largeurs[PREMIERE_COLONNE + decalage].largeur = largeur_colonne(\n            textes, minimum=10.0 if champ == \"iris_id\" else 12.0)\n    for decalage, statut in enumerate(modele.statuts):\n        textes = [statut] + [formater_hms(agent.durees.get(statut, 0)) for agent in modele.agents]\n        textes.append(formater_hms(modele.totaux_statuts[statut]))\n        ws.largeurs[colonne_statut + decalage].largeur = largeur_colonne(\n            textes, minimum=10.0)\n    ws.largeurs[colonne_total].largeur = largeur_colonne(\n        [\"TOTAL\", formater_hms(modele.total_general)], minimum=10.0)\n\n    # Les lignes d'en-t\u00eate et les colonnes d'identit\u00e9 (jusqu'au nom) restent visibles\n    # quand on fait d\u00e9filer le tableau.\n    colonne_gelee = colonne_statut\n    if \"nom\" in identite:\n        colonne_gelee = PREMIERE_COLONNE + identite.index(\"nom\") + 1\n    ws.volets = \"%s%d\" % (lettre_colonne(colonne_gelee), LIGNE_PREMIERE_DONNEE)\n    ws.filtre = \"%s%d:%s%d\" % (\n        lettre_colonne(PREMIERE_COLONNE), LIGNE_ENTETE, lettre_total, ligne_total - 1)\n    configurer_impression(ws, lignes_a_repeter=(LIGNE_TITRE, LIGNE_ENTETE))\n\n\ndef ecrire_feuille_detail(ws: FeuilleXlsx, modele: ModeleTableau, mode_duree: str) -> None:\n    \"\"\"Feuille de d\u00e9tail : toutes les plages de statut, dans l'ordre du fichier source,\n    avec de v\u00e9ritables valeurs de date et d'heure.\"\"\"\n    colonnes: List[Tuple[str, str]] = []\n    if \"date\" in modele.colonnes_source:\n        colonnes.append((\"Date\", \"date\"))\n    colonnes += [(LIBELLES_IDENTITE[champ], champ) for champ in modele.champs_identite]\n    colonnes.append((\"Statut\", \"statut\"))\n    if \"debut\" in modele.colonnes_source:\n        colonnes.append((\"D\u00e9but\", \"debut\"))\n    if \"fin\" in modele.colonnes_source:\n        colonnes.append((\"Fin\", \"fin\"))\n    colonnes.append((\"Dur\u00e9e\", \"duree\"))\n    colonnes.append((\"Point d'attention\", \"alertes\"))\n\n    ws.proprietes.couleur_onglet = TEXTE_ATTENUE\n    for decalage, (libelle, _) in enumerate(colonnes):\n        poser(ws, \"%s1\" % lettre_colonne(1 + decalage), libelle, STYLE_ENTETE)\n    ws.hauteurs[1].hauteur = 28\n\n    for index, plage in enumerate(modele.plages):\n        ligne = 2 + index\n        bandeau = index % 2 == 1\n        alertes = \" ; \".join(libelle for libelle, _ in plage.alertes)\n        for decalage, (_, nature) in enumerate(colonnes):\n            reference = \"%s%d\" % (lettre_colonne(1 + decalage), ligne)\n            if nature == \"date\":\n                case = poser(ws, reference, plage.date if plage.date else (plage.texte_date or None),\n                                style_ligne(bandeau))\n                if plage.date:\n                    case.format_nombre = FORMAT_DATE\n            elif nature in (\"debut\", \"fin\"):\n                case = poser(ws, reference, valeur_heure(plage.debut if nature == \"debut\" else plage.fin,\n                                                            mode_duree),\n                                style_ligne(bandeau, ALIGN_DROITE), format_heure(mode_duree))\n            elif nature == \"duree\":\n                case = poser(ws, reference, valeur_duree(plage.duree, mode_duree),\n                                style_ligne(bandeau, ALIGN_DROITE), format_duree(mode_duree))\n            elif nature == \"alertes\":\n                case = poser(ws, reference, alertes or None, style_ligne(bandeau))\n                if plage.alertes:\n                    case.police = POLICE_ALERTE\n            else:\n                valeurs = {\"iris_id\": plage.iris_id, \"nom\": plage.nom, \"equipe\": plage.equipe,\n                           \"projet\": plage.projet, \"statut\": plage.statut}\n                poser(ws, reference, valeurs[nature] or None, style_ligne(bandeau))\n\n    # Largeur des colonnes, filtre et volets.\n    for decalage, (libelle, nature) in enumerate(colonnes):\n        if nature == \"date\":\n            textes = [libelle] + [formater_date(plage.date) or plage.texte_date for plage in modele.plages]\n        elif nature in (\"debut\", \"fin\"):\n            textes = [libelle] + [formater_hms(plage.debut if nature == \"debut\" else plage.fin)\n                                  for plage in modele.plages]\n        elif nature == \"duree\":\n            textes = [libelle] + [formater_hms(plage.duree) for plage in modele.plages]\n        elif nature == \"alertes\":\n            textes = [libelle] + [\" ; \".join(libelle_alerte for libelle_alerte, _ in plage.alertes)\n                                   for plage in modele.plages]\n        else:\n            cle = nature\n            textes = [libelle] + [{\"iris_id\": plage.iris_id, \"nom\": plage.nom, \"equipe\": plage.equipe,\n                                   \"projet\": plage.projet, \"statut\": plage.statut}[cle]\n                                  for plage in modele.plages]\n        ws.largeurs[1 + decalage].largeur = largeur_colonne(textes)\n    ws.volets = \"A2\"\n    ws.filtre = \"A1:%s%d\" % (lettre_colonne(len(colonnes)), len(modele.plages) + 1)\n    configurer_impression(ws, lignes_a_repeter=(1, 1))\n\n\nLARGEURS_CONTROLE = (8.0, 12.0, 22.0, 11.0, 12.0, 10.0, 10.0, 10.0)   # colonnes C \u00e0 J : largeurs minimales\nLARGEURS_MAXIMALES_CONTROLE = (8.0, 16.0, 44.0, 11.0, 22.0, 12.0, 12.0, 12.0)   # au-del\u00e0 : retour \u00e0 la ligne\n\n\ndef ecrire_feuille_controle(ws: FeuilleXlsx, modele: ModeleTableau, mode_duree: str) -> None:\n    \"\"\"Feuille de tra\u00e7abilit\u00e9 : chiffres de la conversion, points d'attention et mode de lecture.\"\"\"\n    derniere_colonne = PREMIERE_COLONNE + len(LARGEURS_CONTROLE)   # colonne J\n\n    ws.affichage.grille = False\n    ws.proprietes.couleur_onglet = ATTENTION\n    ws.largeurs[1].largeur = 3\n    ws.hauteurs[1].hauteur = 15\n\n    # Largeurs adapt\u00e9es aux textes r\u00e9els : chaque libell\u00e9 tient sur une ligne de sa colonne ; un nom\n    # ou un statut tr\u00e8s long revient \u00e0 la ligne dans une case assez haute (voir plus bas).\n    textes_libelles = ([chiffre.libelle for chiffre in modele.chiffres] + [titre for titre, _ in modele.notes]\n                       + [point.libelle for point in modele.points] + [\"Rubrique\", \"Point d'attention\"])\n    largeurs = [largeur_colonne(textes_libelles, minimum=34.0)]\n    for index, minimum in enumerate(LARGEURS_CONTROLE):\n        textes: List[str] = []\n        for point in modele.points:\n            if index == 0:\n                textes.append(str(point.numero or \"\"))\n            elif index == 1:\n                textes.append(point.iris_id or \"\")\n            elif index == 2:\n                textes.append(point.nom or \"\")\n            elif index == 4:\n                textes.append(point.statut or \"\")\n            elif index >= 5:\n                seconde_ = (point.debut, point.fin, point.duree)[index - 5]\n                if seconde_ is not None:\n                    textes.append(formater_hms(seconde_))\n        largeurs.append(largeur_colonne(textes, minimum=minimum, maximum=LARGEURS_MAXIMALES_CONTROLE[index]))\n    for index, largeur in enumerate(largeurs):\n        ws.largeurs[PREMIERE_COLONNE + index].largeur = largeur\n    largeur_fusion = sum(largeurs[1:])                      # largeur des plages fusionn\u00e9es C \u00e0 J\n\n    for ligne, hauteur in ((LIGNE_TITRE, 28), (LIGNE_SOUS_TITRE, 20)):\n        ws.fusionner(ligne, PREMIERE_COLONNE, derniere_colonne)\n        ws.hauteurs[ligne].hauteur = hauteur\n    poser(ws, \"B%d\" % LIGNE_TITRE, \"Contr\u00f4le de la conversion\", STYLE_TITRE)\n    poser(ws, \"B%d\" % LIGNE_SOUS_TITRE,\n          \"Fichier source : %s   |   %s   |   %d points d'attention\"\n          % (modele.fichier, modele.periode, len(modele.points)), STYLE_SOUS_TITRE)\n\n    ligne = LIGNE_PREMIERE_DONNEE\n\n    # ---- Chiffres de la conversion ----\n    ws.fusionner(ligne, 2, derniere_colonne)\n    ws.hauteurs[ligne].hauteur = 26\n    poser(ws, \"B%d\" % ligne, \"Chiffres de la conversion\", STYLE_SECTION)\n    ligne += 1\n    for colonne, fin, libelle in ((2, 2, \"Rubrique\"), (3, 5, \"Valeur\"), (6, derniere_colonne, \"Pr\u00e9cision\")):\n        poser_fusion(ws, ligne, colonne, fin, libelle, STYLE_ENTETE_GAUCHE)\n    ws.hauteurs[ligne].hauteur = 24\n    for index, chiffre in enumerate(modele.chiffres):\n        ligne += 1\n        bandeau = index % 2 == 1\n        poser(ws, \"B%d\" % ligne, chiffre.libelle, style_ligne(bandeau, ALIGN_GAUCHE, POLICE_LIBELLE))\n        valeur = chiffre.valeur\n        if chiffre.nature in (\"duree\", \"ecart\"):\n            valeur = valeur_duree(valeur, mode_duree)\n        case = poser_fusion(ws, ligne, 3, 5, valeur, style_ligne(bandeau))\n        if chiffre.nature in (\"duree\", \"ecart\") and mode_duree == \"heure\":\n            case.format_nombre = FORMAT_DUREE\n        if chiffre.nature == \"ecart\":\n            case.police = POLICE_ECART_OK if chiffre.valeur == 0 else POLICE_ECART_KO\n        poser_fusion(ws, ligne, 6, derniere_colonne, chiffre.precision, style_ligne(bandeau, ALIGN_GAUCHE_HAUT))\n        ws.hauteurs[ligne].hauteur = max(\n            HAUTEUR_LIGNE, hauteur_texte(chiffre.precision, sum(largeurs[5:])))\n\n    # ---- Points d'attention ----\n    ligne += 2\n    ws.fusionner(ligne, 2, derniere_colonne)\n    ws.hauteurs[ligne].hauteur = 26\n    poser(ws, \"B%d\" % ligne, \"Points d'attention%s\" % (\" (%d)\" % len(modele.points) if modele.points else \"\"),\n          STYLE_SECTION)\n    ligne += 1\n    if not modele.points:\n        texte = (\"Aucun point d'attention : toutes les lignes du fichier source ont \u00e9t\u00e9 comptabilis\u00e9es et \"\n                 \"les dur\u00e9es sont coh\u00e9rentes avec les heures de d\u00e9but et de fin.\")\n        poser_fusion(ws, ligne, 2, derniere_colonne, texte, style_ligne(False, ALIGN_GAUCHE_HAUT))\n        ws.hauteurs[ligne].hauteur = hauteur_texte(texte, largeur_fusion)\n    else:\n        entetes = (\"Point d'attention\", \"Ligne\", \"IRIS ID\", \"Collaborateur\", \"Date\", \"Statut\",\n                   \"D\u00e9but\", \"Fin\", \"Dur\u00e9e\")\n        alignements = (ALIGN_GAUCHE, ALIGN_DROITE, ALIGN_GAUCHE, ALIGN_GAUCHE, ALIGN_CENTRE, ALIGN_GAUCHE,\n                       ALIGN_DROITE, ALIGN_DROITE, ALIGN_DROITE)\n        for decalage, libelle in enumerate(entetes):\n            case = poser(ws, \"%s%d\" % (lettre_colonne(2 + decalage), ligne), libelle, STYLE_ENTETE)\n            case.alignement = alignements[decalage]\n        ws.hauteurs[ligne].hauteur = 28\n        for index, point in enumerate(modele.points):\n            ligne += 1\n            bandeau = index % 2 == 1\n            poser(ws, \"B%d\" % ligne, point.libelle,\n                  style_ligne(bandeau, ALIGN_GAUCHE, POLICE_ALERTE_GRAS\n                              if point.libelle != LIBELLE_LIGNE_IGNOREE else POLICE_TEXTE))\n            poser(ws, \"C%d\" % ligne, point.numero, style_ligne(bandeau, ALIGN_DROITE))\n            poser(ws, \"D%d\" % ligne, point.iris_id or None, style_ligne(bandeau))\n            poser(ws, \"E%d\" % ligne, point.nom or None, style_ligne(bandeau, ALIGN_GAUCHE_RETOUR))\n            case = poser(ws, \"F%d\" % ligne, point.date, style_ligne(bandeau, ALIGN_CENTRE))\n            case.format_nombre = FORMAT_DATE\n            poser(ws, \"G%d\" % ligne, point.statut or None, style_ligne(bandeau, ALIGN_GAUCHE_RETOUR))\n            poser(ws, \"H%d\" % ligne, valeur_heure(point.debut, mode_duree), style_ligne(bandeau, ALIGN_DROITE),\n                  format_heure(mode_duree))\n            poser(ws, \"I%d\" % ligne, valeur_heure(point.fin, mode_duree), style_ligne(bandeau, ALIGN_DROITE),\n                  format_heure(mode_duree))\n            poser(ws, \"J%d\" % ligne, valeur_duree(point.duree, mode_duree), style_ligne(bandeau, ALIGN_DROITE),\n                  format_duree(mode_duree))\n            # Nom et statut : retour \u00e0 la ligne s'ils sont plus larges que leur colonne.\n            ws.hauteurs[ligne].hauteur = max(\n                HAUTEUR_LIGNE,\n                hauteur_texte(point.nom or \"\", largeurs[3]) if point.nom else 0,\n                hauteur_texte(point.statut or \"\", largeurs[5]) if point.statut else 0)\n            ligne += 1\n            poser_fusion(ws, ligne, 2, derniere_colonne, point.precision, STYLE_EXPLICATION)\n            ws.hauteurs[ligne].hauteur = hauteur_texte(point.precision, largeur_fusion)\n\n    # ---- Mode de lecture ----\n    ligne += 2\n    ws.fusionner(ligne, 2, derniere_colonne)\n    ws.hauteurs[ligne].hauteur = 26\n    poser(ws, \"B%d\" % ligne, \"Mode de lecture du classeur\", STYLE_SECTION)\n    for titre, texte in modele.notes:\n        ligne += 1\n        poser(ws, \"B%d\" % ligne, titre, {\"police\": POLICE_LIBELLE, \"alignement\": ALIGN_GAUCHE_HAUT})\n        poser_fusion(ws, ligne, 3, derniere_colonne, texte, {\"police\": POLICE_TEXTE, \"alignement\": ALIGN_GAUCHE_HAUT})\n        ws.hauteurs[ligne].hauteur = max(\n            hauteur_texte(texte, largeur_fusion), hauteur_texte(titre, largeurs[0]))\n\n    configurer_impression(ws)\n\n\ndef creer_classeur(modele: ModeleTableau, mode_duree: str) -> ClasseurXlsx:\n    \"\"\"Classeur de sortie et ses trois feuilles : \u00ab Suivi statuts \u00bb, \u00ab D\u00e9tail \u00bb et \u00ab Contr\u00f4le \u00bb.\"\"\"\n    classeur = ClasseurXlsx()\n    ecrire_feuille_suivi(classeur.ajouter_feuille(\"Suivi statuts\"), modele, mode_duree)\n    ecrire_feuille_detail(classeur.ajouter_feuille(\"D\u00e9tail\"), modele, mode_duree)\n    ecrire_feuille_controle(classeur.ajouter_feuille(\"Contr\u00f4le\"), modele, mode_duree)\n    classeur.proprietes.auteur = \"Z.ai\"\n    classeur.proprietes.titre = \"Suivi des statuts des collaborateurs\"\n    classeur.proprietes.sujet = \"Tableau de suivi des statuts \u2014 %s\" % modele.fichier\n    return classeur\n\n\ndef enregistrer(classeur: ClasseurXlsx, chemin: str) -> None:\n    \"\"\"\u00c9crit le classeur dans un fichier temporaire, puis le renomme : un fichier de sortie\n    existant n'est remplac\u00e9 que si l'\u00e9criture a r\u00e9ussi.\"\"\"\n    dossier = os.path.dirname(os.path.abspath(chemin))\n    if not os.path.isdir(dossier):\n        raise ErreurConversion(\"Le dossier de sortie n'existe pas : %s\" % dossier)\n    descripteur, chemin_temporaire = tempfile.mkstemp(dir=dossier, prefix=\".suivi_statuts_\", suffix=\".tmp\")\n    os.close(descripteur)\n    # Un fichier temporaire n'est accessible qu'\u00e0 son cr\u00e9ateur : le classeur re\u00e7oit les droits\n    # habituels d'un fichier cr\u00e9\u00e9 par l'utilisateur.\n    masque = os.umask(0)\n    os.umask(masque)\n    os.chmod(chemin_temporaire, 0o666 & ~masque)\n    try:\n        classeur.ecrire(chemin_temporaire)\n        os.replace(chemin_temporaire, chemin)\n    except OSError as exc:\n        raise ErreurConversion(\n            \"Le classeur n'a pas pu \u00eatre \u00e9crit (%s) : v\u00e9rifier que le fichier de sortie n'est pas \"\n            \"ouvert dans un autre programme.\" % exc) from exc\n    finally:\n        if os.path.exists(chemin_temporaire):\n            os.remove(chemin_temporaire)\n\n\n# ============================================================================\n#  7. Ligne de commande\n# ============================================================================\n\ndef chemin_sortie_par_defaut(chemin_entree: str) -> str:\n    \"\"\"Par d\u00e9faut : m\u00eame dossier que le fichier source, m\u00eame nom suivi de \u00ab _suivi_statuts \u00bb.\"\"\"\n    return os.path.splitext(chemin_entree)[0] + \"_suivi_statuts.xlsx\"\n\n\ndef convertir(chemin_entree: str, chemin_sortie: str, ordre_statuts: str = \"alpha\",\n              mode_duree: str = \"heure\") -> ModeleTableau:\n    \"\"\"Lit le fichier source, construit le tableau de suivi et \u00e9crit le classeur de sortie.\n    Cette fonction peut \u00eatre appel\u00e9e depuis un autre programme :\n        from suivi_statuts_collaborateurs import convertir\n        convertir(\"extraction.xls\", \"suivi.xlsx\")\"\"\"\n    extraction = lire_extraction(chemin_entree)\n    plages, ignorees = interpreter_lignes(extraction)\n    if not plages:\n        raisons = \"; \".join(sorted({ignoree.raison for ignoree in ignorees}))\n        raise ErreurConversion(\"Aucune ligne du fichier n'a pu \u00eatre comptabilis\u00e9e (%s).\" % raisons)\n    reperer_chevauchements(plages)\n    modele = construire_modele(extraction, plages, ignorees, ordre_statuts, mode_duree)\n    enregistrer(creer_classeur(modele, mode_duree), chemin_sortie)\n    return modele\n\n\nclass AideEnFrancais(argparse.RawDescriptionHelpFormatter):\n    \"\"\"Aide de la ligne de commande enti\u00e8rement en fran\u00e7ais (\u00ab Utilisation : \u00bb, \u00ab Options : \u00bb\u2026).\"\"\"\n    TITRES = {\"positional arguments\": \"Argument\", \"options\": \"Options\"}\n\n    def add_usage(self, usage, actions, groups, prefix=None):\n        super().add_usage(usage, actions, groups, prefix=\"Utilisation : \")\n\n    def start_section(self, heading):\n        super().start_section(self.TITRES.get(heading, heading))\n\n\nMOTIF_CHOIX_REFUSE = re.compile(r\"argument (--?[a-z]+): invalid choice: '([^']*)' \\(choose from (.*)\\)\")\n\n\nclass AnalyseurFrancais(argparse.ArgumentParser):\n    \"\"\"Analyseur d'arguments dont les messages d'erreur sont en fran\u00e7ais.\"\"\"\n\n    def __init__(self, *args: Any, **kwargs: Any) -> None:\n        kwargs[\"add_help\"] = False\n        super().__init__(*args, **kwargs)\n\n    def _get_formatter(self) -> argparse.HelpFormatter:\n        return AideEnFrancais(prog=self.prog)\n\n    def error(self, message: str) -> None:\n        choix = MOTIF_CHOIX_REFUSE.match(message)\n        if choix:\n            message = \"l'option %s n'accepte pas la valeur \u00ab %s \u00bb ; valeurs accept\u00e9es : %s.\" % choix.groups()\n        else:\n            message = (message.replace(\"the following arguments are required:\", \"argument obligatoire absent :\")\n                      .replace(\"unrecognized arguments:\", \"argument ou option inconnu :\"))\n        self.print_usage(sys.stderr)\n        self.exit(2, \"Erreur : %s\\n\" % message)\n\n\ndef analyser_arguments(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:\n    parseur = AnalyseurFrancais(\n        prog=\"suivi_statuts_collaborateurs.py\",\n        description=\"Convertit une extraction d'activit\u00e9s en un tableau de suivi des statuts des \"\n                    \"collaborateurs : une ligne par collaborateur, une colonne par statut, la dur\u00e9e \"\n                    \"pass\u00e9e dans chaque statut au format hh:mm:ss. Le r\u00e9sultat est un classeur Excel \"\n                    \"(.xlsx) qui contient aussi le d\u00e9tail des plages et le contr\u00f4le de la conversion. \"\n                    \"Lanc\u00e9 sans aucun argument, l'outil ouvre une bo\u00eete de dialogue pour choisir le \"\n                    \"fichier \u00e0 convertir.\",\n        epilog=\"Exemples :\\n\"\n               \"  python suivi_statuts_collaborateurs.py Basic_Fit_Mada_09-12-2026.xls\\n\"\n               \"  python suivi_statuts_collaborateurs.py extraction.csv -o suivi.xlsx --ordre duree\\n\"\n               \"  python suivi_statuts_collaborateurs.py extraction.xls --duree texte\",\n        formatter_class=AideEnFrancais)\n    parseur.add_argument(\"-h\", \"--help\", action=\"help\", default=argparse.SUPPRESS,\n                         help=\"afficher ce message d'aide et quitter\")\n    parseur.add_argument(\"source\", help=\"fichier d'extraction \u00e0 convertir (.xls, .xlsx, .csv)\")\n    parseur.add_argument(\"-o\", \"--sortie\", metavar=\"FICHIER\",\n                         help=\"classeur .xlsx \u00e0 \u00e9crire ; par d\u00e9faut, un fichier \u00ab \u003cnom du fichier \"\n                              \"source>_suivi_statuts.xlsx \u00bb dans le dossier du fichier source\")\n    parseur.add_argument(\"--ordre\", choices=(\"alpha\", \"duree\", \"source\"), default=\"alpha\",\n                         help=\"ordre des colonnes de statuts : alpha (ordre alphab\u00e9tique, par d\u00e9faut), \"\n                              \"duree (dur\u00e9e totale d\u00e9croissante) ou source (ordre d'apparition dans \"\n                              \"le fichier)\")\n    parseur.add_argument(\"--duree\", choices=(\"heure\", \"texte\"), default=\"heure\",\n                         help=\"\u00e9criture des dur\u00e9es : heure (valeurs horaires d'Excel affich\u00e9es en \"\n                              \"hh:mm:ss, par d\u00e9faut) ou texte (textes \u00ab hh:mm:ss \u00bb)\")\n    parseur.add_argument(\"--version\", action=\"version\", version=\"%s %s\" % (NOM_OUTIL, VERSION_OUTIL),\n                         help=\"afficher le num\u00e9ro de version et quitter\")\n    parseur.add_argument(\"--sans-attente\", action=\"store_true\",\n                         help=\"ne pas attendre l'appui sur Entr\u00e9e avant de terminer (sous Windows, quand le \"\n                              \"script est lanc\u00e9 par un double-clic, cette attente laisse le temps de lire \"\n                              \"le r\u00e9sultat)\")\n    return parseur.parse_args(argv)\n\n\ndef demander_fichier(titre: str) -> str:\n    \"\"\"Bo\u00eete de dialogue \u00ab Ouvrir \u00bb ; renvoie le chemin choisi, ou une cha\u00eene vide si l'on annule.\"\"\"\n    import tkinter\n    from tkinter import filedialog\n    racine = tkinter.Tk()\n    racine.withdraw()\n    racine.attributes(\"-topmost\", True)\n    try:\n        return filedialog.askopenfilename(\n            parent=racine, title=titre,\n            filetypes=[(\"Extraction\", \"*.xls *.xlsx *.csv *.tsv *.txt\"), (\"Tous les fichiers\", \"*.*\")]) or \"\"\n    finally:\n        racine.destroy()\n\n\ndef annoncer(titre: str, texte: str, question: bool = False) -> bool:\n    \"\"\"Affiche un message dans une bo\u00eete de dialogue ; avec \u00ab question \u00bb, pose une question oui/non.\"\"\"\n    import tkinter\n    from tkinter import messagebox\n    racine = tkinter.Tk()\n    racine.withdraw()\n    racine.attributes(\"-topmost\", True)\n    try:\n        if question:\n            return bool(messagebox.askyesno(titre, texte, parent=racine))\n        messagebox.showinfo(titre, texte, parent=racine)\n        return True\n    finally:\n        racine.destroy()\n\n\ndef ouvrir_fichier(chemin: str) -> None:\n    \"\"\"Ouvre un fichier avec le logiciel habituel du syst\u00e8me (Excel, en g\u00e9n\u00e9ral).\"\"\"\n    try:\n        if os.name == \"nt\":\n            os.startfile(chemin)      # type: ignore[attr-defined]   (existe sous Windows)\n        elif sys.platform == \"darwin\":\n            subprocess.call([\"open\", chemin])\n        else:\n            subprocess.call([\"xdg-open\", chemin])\n    except OSError as exc:\n        print(\"Le classeur n'a pas pu \u00eatre ouvert automatiquement (%s).\" % exc, file=sys.stderr)\n\n\ndef aide_rapide() -> int:\n    \"\"\"Message court quand aucun fichier n'est indiqu\u00e9 et qu'aucune bo\u00eete de dialogue ne peut s'ouvrir.\"\"\"\n    print(\"Aucun fichier \u00e0 convertir n'a \u00e9t\u00e9 indiqu\u00e9.\\n\\n\"\n          \"Utilisation : python suivi_statuts_collaborateurs.py \u003cfichier d'extraction> [-o sortie.xlsx]\\n\"\n          \"Sous Windows, vous pouvez aussi glisser le fichier d'extraction sur l'ic\u00f4ne de ce script.\\n\"\n          \"Options compl\u00e8tes : python suivi_statuts_collaborateurs.py --help\", file=sys.stderr)\n    return 2\n\n\ndef mode_guide(avec_boites: bool = True) -> int:\n    \"\"\"Lancement sans argument (double-clic sur le script, par exemple) : le fichier \u00e0 convertir\n    est choisi dans une bo\u00eete de dialogue, et le r\u00e9sultat est annonc\u00e9 de la m\u00eame fa\u00e7on.\"\"\"\n    if not avec_boites:\n        return aide_rapide()\n    try:\n        source = demander_fichier(\"Choisir le fichier d'extraction \u00e0 convertir\")\n    except Exception as exc:      # module tkinter absent, pas d'\u00e9cran (session \u00e0 distance, serveur\u2026)\n        print(\"Impossible d'ouvrir une bo\u00eete de dialogue (%s).\" % exc, file=sys.stderr)\n        return aide_rapide()\n    if not source:\n        return 0                  # l'utilisateur a annul\u00e9\n    chemin_sortie = chemin_sortie_par_defaut(source)\n    try:\n        modele = convertir(source, chemin_sortie)\n    except ErreurConversion as exc:\n        annoncer(\"Conversion impossible\", \"Le fichier n'a pas pu \u00eatre converti.\\n\\n%s\" % exc)\n        return 1\n    texte = (\"Le tableau de suivi est pr\u00eat :\\n%s\\n\\n%d collaborateurs, %d statuts, %d plages de statut.\\n\"\n             \"Dur\u00e9e totale : %s.\" % (chemin_sortie, len(modele.agents), len(modele.statuts),\n                                     len(modele.plages), formater_hms(modele.total_general)))\n    if modele.points:\n        texte += \"\\n\\n%d points d'attention : voir la feuille \u00ab Contr\u00f4le \u00bb du classeur.\" % len(modele.points)\n    if annoncer(\"Conversion termin\u00e9e\", texte + \"\\n\\nVoulez-vous ouvrir le classeur ?\", question=True):\n        ouvrir_fichier(chemin_sortie)\n    return 0\n\n\ndef main(argv: Optional[Sequence[str]] = None, avec_boites: bool = True) -> int:\n    \"\"\"Point d'entr\u00e9e de la ligne de commande. Lanc\u00e9 sans aucun argument, l'outil ouvre une\n    bo\u00eete de dialogue pour choisir le fichier \u00e0 convertir.\"\"\"\n    adapter_sorties()\n    if argv is None:\n        argv = sys.argv[1:]\n    if not argv:\n        return mode_guide(avec_boites)\n    arguments = analyser_arguments(argv)\n    chemin_entree = arguments.source\n    chemin_sortie = arguments.sortie or chemin_sortie_par_defaut(chemin_entree)\n    try:\n        if os.path.abspath(chemin_sortie) == os.path.abspath(chemin_entree):\n            raise ErreurConversion(\n                \"Le fichier de sortie ne peut pas \u00eatre le fichier source lui-m\u00eame : indiquez un autre \"\n                \"nom avec l'option -o.\")\n        if not chemin_sortie.lower().endswith(\".xlsx\"):\n            raise ErreurConversion(\n                \"Le classeur produit est au format .xlsx : le nom du fichier de sortie doit se terminer \"\n                \"par .xlsx (re\u00e7u : %s).\" % os.path.basename(chemin_sortie))\n        modele = convertir(chemin_entree, chemin_sortie, arguments.ordre, arguments.duree)\n    except ErreurConversion as exc:\n        print(\"Erreur : %s\" % exc, file=sys.stderr)\n        return 1\n    print(\"Classeur \u00e9crit : %s\" % chemin_sortie)\n    print(\"  %d collaborateurs, %d statuts, %d plages de statut\"\n          % (len(modele.agents), len(modele.statuts), len(modele.plages)))\n    print(\"  Dur\u00e9e totale : %s\" % formater_hms(modele.total_general))\n    if modele.points:\n        print(\"  %d points d'attention : voir la feuille \u00ab Contr\u00f4le \u00bb.\" % len(modele.points))\n    return 0\n\n\ndef attendre_avant_de_terminer() -> None:\n    \"\"\"Sous Windows, la fen\u00eatre de console ouverte par un double-clic ou un glisser-d\u00e9poser se\n    referme aussit\u00f4t. Quand une personne est devant le clavier, on attend donc sa validation\n    pour qu'elle ait le temps de lire le r\u00e9sultat ou le message d'erreur.\"\"\"\n    if os.name != \"nt\" or not sys.argv[1:] or \"--sans-attente\" in sys.argv[1:]:\n        return\n    try:\n        if sys.stdin is not None and sys.stdin.isatty():\n            input(\"Appuyez sur Entr\u00e9e pour terminer.\")\n    except (EOFError, OSError):\n        pass\n\n\ndef demarrer() -> int:\n    \"\"\"Code de retour du programme. Une erreur inattendue est annonc\u00e9e en fran\u00e7ais avant le\n    d\u00e9tail technique, pour qu'elle puisse \u00eatre transmise telle quelle.\"\"\"\n    try:\n        return main()\n    except KeyboardInterrupt:\n        print(\"\\nOp\u00e9ration annul\u00e9e.\", file=sys.stderr)\n        return 130\n    except SystemExit as exc:\n        return exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)\n    except Exception as exc:\n        print(\"Erreur inattendue pendant la conversion (%s : %s).\\n\"\n              \"Transmettez les lignes ci-dessous, avec la version de Python utilis\u00e9e, pour obtenir de \"\n              \"l'aide.\\n\" % (type(exc).__name__, exc), file=sys.stderr)\n        traceback.print_exc()\n        return 1\n\n\nif __name__ == \"__main__\":\n    _code = demarrer()\n    attendre_avant_de_terminer()\n    sys.exit(_code)\n\n";
+var SOURCE_GLUE = "# Code ex\u00e9cut\u00e9 dans le navigateur, autour de l'outil de conversion.\n#\n# L'outil (\u00ab suivi_statuts_collaborateurs.py \u00bb) est charg\u00e9 tel quel, comme un module. Le fichier\n# d\u00e9pos\u00e9 par l'utilisateur est \u00e9crit dans le disque virtuel du navigateur, converti par la\n# fonction \u00ab convertir \u00bb de l'outil, puis le classeur produit est relu. Un r\u00e9sum\u00e9 du tableau de\n# suivi est rendu \u00e0 la page pour affichage.\n\nimport json\nimport os\nimport traceback\n\nDOSSIER = \"/tmp/suivi_statuts_web\"\n\n\ndef _texte(chiffre, outil):\n    \"\"\"Valeur d'une ligne \u00ab Chiffres de la conversion \u00bb, telle qu'elle est affich\u00e9e dans le classeur.\"\"\"\n    if chiffre.nature in (\"duree\", \"ecart\"):\n        return outil.formater_hms(chiffre.valeur)\n    if isinstance(chiffre.valeur, bool):\n        return \"oui\" if chiffre.valeur else \"non\"\n    return str(chiffre.valeur)\n\n\ndef resumer(modele, outil):\n    \"\"\"Contenu du tableau de suivi et des points d'attention, pr\u00eat \u00e0 \u00eatre affich\u00e9 par la page.\"\"\"\n    points = []\n    for point in modele.points:\n        points.append({\n            \"libelle\": point.libelle,\n            \"precision\": point.precision,\n            \"numero\": point.numero,\n            \"iris_id\": point.iris_id,\n            \"nom\": point.nom,\n            \"date\": outil.formater_date(point.date),\n            \"statut\": point.statut,\n            \"debut\": outil.formater_hms(point.debut),\n            \"fin\": outil.formater_hms(point.fin),\n            \"duree\": outil.formater_hms(point.duree),\n        })\n    return {\n        \"fichier\": modele.fichier,\n        \"format_entree\": modele.format_entree,\n        \"format_libelle\": outil.LIBELLES_FORMATS.get(modele.format_entree, modele.format_entree),\n        \"periode\": modele.periode,\n        \"champs_identite\": list(modele.champs_identite),\n        \"entetes_identite\": [outil.LIBELLES_IDENTITE[champ] for champ in modele.champs_identite],\n        \"statuts\": list(modele.statuts),\n        \"agents\": [{\n            \"cle\": agent.cle,\n            \"identite\": [outil.texte_identite(agent, champ) for champ in modele.champs_identite],\n            \"durees\": [agent.durees.get(statut, 0) for statut in modele.statuts],\n            \"total\": agent.total,\n        } for agent in modele.agents],\n        \"totaux_statuts\": [modele.totaux_statuts[statut] for statut in modele.statuts],\n        \"total_general\": modele.total_general,\n        \"marques\": [[agent, statut] for agent, statut in sorted(modele.marques)],\n        \"points\": points,\n        \"chiffres\": [{\"libelle\": chiffre.libelle, \"valeur\": _texte(chiffre, outil),\n                      \"nature\": chiffre.nature} for chiffre in modele.chiffres],\n    }\n\n\ndef convertir_pour_la_page(donnees, nom_fichier, ordre_statuts=\"alpha\", mode_duree=\"heure\"):\n    \"\"\"Convertit un fichier d'extraction re\u00e7u par la page.\n    Renvoie (r\u00e9sum\u00e9 au format JSON, classeur .xlsx en octets), ou (erreur au format JSON, None).\"\"\"\n    import suivi_statuts_collaborateurs as outil\n    try:\n        if hasattr(donnees, \"to_py\"):          # tableau d'octets venant de JavaScript\n            donnees = donnees.to_py()\n        donnees = bytes(donnees)\n        nom = os.path.basename((nom_fichier or \"\").replace(\"\\\\\", \"/\")) or \"extraction.xls\"\n        os.makedirs(DOSSIER, exist_ok=True)\n        chemin_entree = os.path.join(DOSSIER, nom)\n        chemin_sortie = os.path.join(DOSSIER, \"suivi_statuts_web.xlsx\")\n        with open(chemin_entree, \"wb\") as flux:\n            flux.write(donnees)\n        try:\n            # La fonction \u00ab convertir \u00bb de l'outil \u00e9crit le classeur et rend le tableau de suivi.\n            modele = outil.convertir(chemin_entree, chemin_sortie, ordre_statuts, mode_duree)\n            resume = resumer(modele, outil)\n            with open(chemin_sortie, \"rb\") as flux:\n                classeur = flux.read()\n        finally:\n            for chemin in (chemin_entree, chemin_sortie):\n                if os.path.exists(chemin):\n                    os.remove(chemin)\n    except outil.ErreurConversion as exc:\n        return json.dumps({\"erreur\": str(exc)}, ensure_ascii=False), None\n    except Exception:\n        return json.dumps({\n            \"erreur\": \"Erreur inattendue pendant la conversion.\",\n            \"detail\": traceback.format_exc(),\n        }, ensure_ascii=False), None\n    return json.dumps(resume, ensure_ascii=False), classeur\n";
+</script>
+
+<script>
+// Moteur de conversion de la page : il fait tourner l'outil Python dans le navigateur.
+//
+// Ce code est incorporé tel quel dans la page (index.html) et sert aussi d'essai hors
+// navigateur. Il ne dépend que de « loadPyodide », fourni par le moteur Pyodide.
+
+function creerMoteur(chargerPyodide, sourceOutil, sourceGlue, notifier) {
+  "use strict";
+  var etat = { pyodide: null, promesse: null };
+
+  // Le moteur n'est chargé qu'une fois par visite ; les appels suivants attendent le même
+  // chargement.
+  function demarrer() {
+    if (!etat.promesse) {
+      etat.promesse = (async function () {
+        notifier("Chargement du moteur de conversion (environ 6 Mo, une seule fois par navigateur)…");
+        var pyodide = await chargerPyodide();
+        notifier("Préparation de l'outil…");
+        var dossier = "/tmp/suivi_statuts_web";
+        pyodide.FS.mkdirTree(dossier);
+        pyodide.FS.writeFile(dossier + "/suivi_statuts_collaborateurs.py", sourceOutil);
+        pyodide.FS.writeFile(dossier + "/glue_web.py", sourceGlue);
+        pyodide.runPython(
+          "import sys\n" +
+          "if " + JSON.stringify(dossier) + " not in sys.path:\n" +
+          "    sys.path.insert(0, " + JSON.stringify(dossier) + ")\n" +
+          "import glue_web");
+        etat.pyodide = pyodide;
+        return pyodide;
+      })();
+    }
+    etat.promesse.catch(function () { etat.promesse = null; });   // un nouvel essai reste possible
+    return etat.promesse;
+  }
+
+  // Les résultats Python arrivent comme des références (« PyProxy ») : la chaîne JSON est convertie
+  // d'emblée, les octets du classeur sont convertis en tableau d'octets JavaScript puis libérés.
+  function lireOctets(reference) {
+    if (reference instanceof Uint8Array) {
+      return reference;
+    }
+    var octets = reference.toJs();
+    reference.destroy();
+    return octets;
+  }
+
+  // Convertit un fichier : « donnees » est un Uint8Array, « nomFichier » le nom affiché.
+  // Rend { resume: objet, classeur: Uint8Array } ou { erreur: texte, detail: texte }.
+  async function convertir(donnees, nomFichier, ordreStatuts, modeDuree) {
+    var pyodide = await demarrer();
+    notifier("Conversion en cours…");
+    pyodide.globals.set("__donnees", donnees);
+    pyodide.globals.set("__nom", String(nomFichier || ""));
+    pyodide.globals.set("__ordre", String(ordreStatuts || "alpha"));
+    pyodide.globals.set("__mode", String(modeDuree || "heure"));
+    var brut = pyodide.runPython("glue_web.convertir_pour_la_page(__donnees, __nom, __ordre, __mode)");
+    var resume = JSON.parse(brut[0]);
+    var classeur = brut[1] == null ? null : lireOctets(brut[1]);   // null ou absent si erreur
+    brut.destroy();
+    ["__donnees", "__nom", "__ordre", "__mode"].forEach(function (nom) { pyodide.globals.delete(nom); });
+    return resume.erreur ? resume : { resume: resume, classeur: classeur };
+  }
+
+  return { convertir: convertir };
+}
+
+
+// ============================================================================
+//  Interface de la page
+// ============================================================================
+
+(function () {
+  "use strict";
+
+  // Moteur Python (Pyodide) : environ 6 Mo transférés (13 Mo décompressés), demandés au réseau
+  // de diffusion de contenus uniquement lorsqu'un fichier est déposé, puis conservés dans le cache
+  // du navigateur.
+  var MOTEUR = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
+
+  function element(id) {
+    return document.getElementById(id);
+  }
+
+  var els = {
+    zone: element("zone-depot"),
+    fichier: element("fichier"),
+    fichierChoisi: element("fichier-choisi"),
+    ordre: element("ordre"),
+    etat: element("etat"),
+    etatTexte: element("etat-texte"),
+    alerte: element("alerte"),
+    resultats: element("resultats"),
+    telecharger: element("telecharger"),
+    source: element("source"),
+    resume: element("resume"),
+    titrePoints: element("titre-points"),
+    points: element("points"),
+    chiffres: element("chiffres"),
+    recherche: element("recherche"),
+    compteur: element("compteur"),
+    tableau: element("tableau-suivi")
+  };
+
+  // Fichier déposé, résumé de la dernière conversion, lien de téléchargement du classeur et
+  // numéro de la dernière demande (une demande plus récente annule l'affichage des précédentes).
+  var etat = { fichier: null, resume: null, lien: null, demande: 0 };
+
+  var moteur = creerMoteur(chargerPyodide, SOURCE_OUTIL, SOURCE_GLUE, function (texte) {
+    afficherEtat(texte, true);
+  });
+
+  // --- Chargement du moteur Python ---------------------------------------------
+
+  var promesseScript = null;
+
+  function chargerScript() {
+    if (typeof loadPyodide === "function") {
+      return Promise.resolve();
+    }
+    if (!promesseScript) {
+      promesseScript = new Promise(function (resoudre, rejeter) {
+        var script = document.createElement("script");
+        script.src = MOTEUR + "pyodide.js";
+        script.async = true;
+        script.onload = function () {
+          if (typeof loadPyodide === "function") {
+            resoudre();
+          } else {
+            promesseScript = null;
+            rejeter(erreurPage("Le moteur de conversion n'a pas pu être chargé. Vérifiez la connexion à Internet, puis déposez à nouveau le fichier."));
+          }
+        };
+        script.onerror = function () {
+          promesseScript = null;                 // un nouvel essai redemandera le script
+          rejeter(erreurPage("Le moteur de conversion n'a pas pu être téléchargé. Vérifiez la connexion à Internet, puis déposez à nouveau le fichier."));
+        };
+        document.head.appendChild(script);
+      });
+    }
+    return promesseScript;
+  }
+
+  function chargerPyodide() {
+    return chargerScript().then(function () {
+      return loadPyodide({ indexURL: MOTEUR });
+    });
+  }
+
+  function erreurPage(message) {
+    var erreur = new Error(message);
+    erreur.dePage = true;
+    return erreur;
+  }
+
+  // --- Affichage des messages ---------------------------------------------------
+
+  function afficherEtat(texte, enCours) {
+    els.etat.hidden = !texte;
+    els.etat.classList.toggle("en-cours", !!enCours);
+    els.etatTexte.textContent = texte || "";
+  }
+
+  function afficherErreur(message, detail) {
+    els.alerte.textContent = "";
+    var paragraphe = document.createElement("p");
+    paragraphe.textContent = message;
+    els.alerte.appendChild(paragraphe);
+    if (detail) {
+      var bloc = document.createElement("details");
+      var sommaire = document.createElement("summary");
+      sommaire.textContent = "Détails techniques";
+      var pre = document.createElement("pre");
+      pre.textContent = detail;
+      bloc.appendChild(sommaire);
+      bloc.appendChild(pre);
+      els.alerte.appendChild(bloc);
+    }
+    els.alerte.hidden = false;
+    els.alerte.scrollIntoView({ block: "nearest" });
+  }
+
+  function cacherErreur() {
+    els.alerte.hidden = true;
+    els.alerte.textContent = "";
+  }
+
+  // --- Petites fonctions de mise en forme ---------------------------------------
+
+  function deuxChiffres(valeur) {
+    return (valeur < 10 ? "0" : "") + valeur;
+  }
+
+  // Même présentation que l'outil et le classeur : « 08:21:40 », « 456:28:45 ».
+  function formaterDuree(secondes) {
+    var total = Math.round(secondes);
+    return deuxChiffres(Math.floor(total / 3600)) + ":" +
+      deuxChiffres(Math.floor(total / 60) % 60) + ":" + deuxChiffres(total % 60);
+  }
+
+  function formaterTaille(octets) {
+    if (octets < 1024) {
+      return octets + " octet" + (octets > 1 ? "s" : "");
+    }
+    if (octets < 1048576) {
+      return (octets / 1024).toFixed(1).replace(".", ",") + " Ko";
+    }
+    return (octets / 1048576).toFixed(1).replace(".", ",") + " Mo";
+  }
+
+  // Texte pour la recherche : minuscules et sans accents (« Élève » se retrouve par « eleve »).
+  function normaliser(texte) {
+    return texte.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  }
+
+  function nomClasseur(nom) {
+    // Même nom que celui que l'outil écrit en ligne de commande : <nom du fichier>_suivi_statuts.xlsx
+    var base = nom.replace(/\.[^.]+$/, "");
+    return (base || "extraction") + "_suivi_statuts.xlsx";
+  }
+
+  function modeDuree() {
+    var choix = document.querySelector('input[name="duree"]:checked');
+    return choix ? choix.value : "heure";
+  }
+
+  // --- Dépôt et lecture du fichier ----------------------------------------------
+
+  function choisirFichier(fichier) {
+    etat.fichier = fichier;
+    els.fichierChoisi.textContent = "";
+    els.fichierChoisi.appendChild(document.createTextNode("Fichier pris en compte : "));
+    var nom = document.createElement("strong");
+    nom.textContent = fichier.name;
+    els.fichierChoisi.appendChild(nom);
+    els.fichierChoisi.appendChild(document.createTextNode(
+      " (" + formaterTaille(fichier.size) + "). Déposez un autre fichier pour le remplacer."));
+    els.fichierChoisi.hidden = false;
+    demanderConversion(true);
+  }
+
+  function demanderConversion(nouveauFichier) {
+    var fichier = etat.fichier;
+    etat.demande += 1;
+    var numero = etat.demande;
+    cacherErreur();
+    if (!fichier) {
+      afficherEtat("");
+      return;
+    }
+    if (nouveauFichier) {
+      els.resultats.hidden = true;
+      libererClasseur();
+    }
+    els.telecharger.disabled = true;
+    fichier.arrayBuffer().then(function (tampon) {
+      var debut = Date.now();
+      return moteur.convertir(new Uint8Array(tampon), fichier.name, els.ordre.value, modeDuree())
+        .then(function (resultat) {
+          return { resultat: resultat, duree: Date.now() - debut };
+        }, function (erreur) {
+          return { echec: erreur };
+        });
+    }, function (erreur) {
+      return { echec: erreur };
+    }).then(function (issue) {
+      if (numero !== etat.demande) {
+        return;                               // une demande plus récente a pris le dessus
+      }
+      if (issue.echec) {
+        afficherEtat("");
+        var erreur = issue.echec;
+        afficherErreur(
+          erreur && erreur.dePage ? erreur.message :
+            "Le fichier n'a pas pu être converti : le moteur de conversion n'est pas disponible. Vérifiez la connexion à Internet, puis déposez à nouveau le fichier.",
+          erreur && erreur.dePage ? "" : (erreur && erreur.message) || String(erreur));
+        return;
+      }
+      if (issue.resultat.erreur) {
+        afficherEtat("");
+        afficherErreur(issue.resultat.erreur, issue.resultat.detail);
+        return;
+      }
+      conserverClasseur(issue.resultat.classeur);
+      afficherResultats(issue.resultat.resume);
+      afficherEtat("Conversion terminée en " + (issue.duree / 1000).toFixed(1).replace(".", ",") +
+        " s : " + issue.resultat.resume.agents.length + " collaborateurs, " +
+        issue.resultat.resume.statuts.length + " statuts. Le classeur Excel est prêt.", false);
+    }).catch(function (erreur) {
+      if (numero !== etat.demande) {
+        return;
+      }
+      afficherEtat("");
+      afficherErreur("Erreur inattendue pendant l'affichage du tableau.", erreur && erreur.stack);
+    });
+  }
+
+  // --- Téléchargement du classeur ------------------------------------------------
+
+  function conserverClasseur(octets) {
+    libererClasseur();
+    var classeur = new Blob([octets], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    etat.lien = URL.createObjectURL(classeur);
+    els.telecharger.disabled = false;
+  }
+
+  function libererClasseur() {
+    if (etat.lien) {
+      URL.revokeObjectURL(etat.lien);
+      etat.lien = null;
+    }
+  }
+
+  els.telecharger.disabled = true;
+
+  els.telecharger.addEventListener("click", function () {
+    if (!etat.lien || !etat.fichier) {
+      return;
+    }
+    var lien = document.createElement("a");
+    lien.href = etat.lien;
+    lien.download = nomClasseur(etat.fichier.name);
+    document.body.appendChild(lien);
+    lien.click();
+    lien.remove();
+  });
+
+  // --- Résultats -----------------------------------------------------------------
+
+  function afficherResultats(resume) {
+    etat.resume = resume;
+    els.resultats.hidden = false;
+
+    els.source.textContent = [resume.fichier, resume.periode, resume.format_libelle]
+      .filter(function (texte) { return texte; }).join(" — ");
+
+    els.resume.textContent = "";
+    [
+      ["Collaborateurs", String(resume.agents.length), false],
+      ["Statuts", String(resume.statuts.length), false],
+      ["Durée totale", formaterDuree(resume.total_general), false],
+      ["Points d'attention", String(resume.points.length), resume.points.length > 0]
+    ].forEach(function (carte) {
+      var bloc = document.createElement("div");
+      bloc.className = carte[2] ? "chiffre-carte attention" : "chiffre-carte";
+      var valeur = document.createElement("b");
+      valeur.textContent = carte[1];
+      bloc.appendChild(valeur);
+      var libelle = document.createElement("span");
+      libelle.textContent = carte[0];
+      bloc.appendChild(libelle);
+      els.resume.appendChild(bloc);
+    });
+
+    afficherPoints(resume.points);
+    afficherChiffres(resume.chiffres);
+    afficherTableau();
+  }
+
+  function afficherPoints(points) {
+    els.titrePoints.textContent = "Points d'attention" + (points.length ? " (" + points.length + ")" : "");
+    els.points.textContent = "";
+    if (!points.length) {
+      var aucun = document.createElement("li");
+      aucun.className = "point point-aucun";
+      aucun.textContent = "Aucun point d'attention : toutes les lignes du fichier source ont été comptabilisées et les durées sont cohérentes avec les heures de début et de fin.";
+      els.points.appendChild(aucun);
+      return;
+    }
+    points.forEach(function (point) {
+      var item = document.createElement("li");
+      item.className = "point";
+
+      var titre = document.createElement("p");
+      var libelle = document.createElement("strong");
+      libelle.textContent = point.libelle;
+      titre.appendChild(libelle);
+      item.appendChild(titre);
+
+      // Mêmes renseignements que la feuille « Contrôle » du classeur.
+      var morceaux = [];
+      if (point.nom) { morceaux.push(point.nom); }
+      if (point.iris_id) { morceaux.push("IRIS ID " + point.iris_id); }
+      if (point.numero) { morceaux.push("ligne " + point.numero); }
+      if (point.date) { morceaux.push(point.date); }
+      if (point.statut) { morceaux.push(point.statut); }
+      if (point.debut || point.fin) { morceaux.push(point.debut + " → " + point.fin + " (" + point.duree + ")"); }
+      var qui = document.createElement("p");
+      qui.textContent = morceaux.join(" — ");
+      item.appendChild(qui);
+
+      var precision = document.createElement("p");
+      precision.className = "precision";
+      precision.textContent = point.precision;
+      item.appendChild(precision);
+
+      els.points.appendChild(item);
+    });
+  }
+
+  function afficherChiffres(chiffres) {
+    var tableau = els.chiffres;
+    tableau.textContent = "";
+    var entete = document.createElement("thead");
+    var ligneEntete = document.createElement("tr");
+    ["Rubrique", "Valeur"].forEach(function (libelle) {
+      var th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = libelle;
+      ligneEntete.appendChild(th);
+    });
+    entete.appendChild(ligneEntete);
+
+    var corps = document.createElement("tbody");
+    chiffres.forEach(function (chiffre) {
+      var ligne = document.createElement("tr");
+      var th = document.createElement("th");
+      th.scope = "row";
+      th.textContent = chiffre.libelle;
+      ligne.appendChild(th);
+      var td = document.createElement("td");
+      td.textContent = chiffre.valeur;
+      ligne.appendChild(td);
+      corps.appendChild(ligne);
+    });
+    tableau.appendChild(entete);
+    tableau.appendChild(corps);
+  }
+
+  // Colonne fixée : celle des noms de collaborateurs (en deuxième position dans ce fichier),
+  // ou la première si le fichier n'en comporte pas.
+  function indiceColonneCollee(entetes) {
+    var indice = entetes.indexOf("Collaborateur");
+    return indice === 0 || indice === 1 ? indice : 0;
+  }
+
+  function caseIdentite(valeur, indice, colle, portee) {
+    var case_ = document.createElement("th");
+    case_.scope = portee;
+    if (indice === colle) {
+      case_.classList.add("colle");
+    } else if (indice < colle) {
+      case_.classList.add("colle-avant");
+    }
+    case_.textContent = valeur;
+    return case_;
+  }
+
+  function afficherTableau() {
+    var resume = etat.resume;
+    var filtre = normaliser(els.recherche.value.trim());
+    var colle = indiceColonneCollee(resume.entetes_identite);
+    var tableau = els.tableau;
+    tableau.textContent = "";
+    tableau.classList.toggle("avec-avant", colle > 0);
+
+    var marques = {};
+    resume.marques.forEach(function (marque) {
+      marques[marque[0] + "\u0000" + marque[1]] = true;
+    });
+
+    var entete = document.createElement("thead");
+    var ligneEntete = document.createElement("tr");
+    resume.entetes_identite.forEach(function (libelle, indice) {
+      ligneEntete.appendChild(caseIdentite(libelle, indice, colle, "col"));
+    });
+    resume.statuts.forEach(function (statut) {
+      var th = document.createElement("th");
+      th.scope = "col";
+      th.className = "duree";
+      th.textContent = statut;
+      ligneEntete.appendChild(th);
+    });
+    var totalEntete = document.createElement("th");
+    totalEntete.scope = "col";
+    totalEntete.className = "duree total";
+    totalEntete.textContent = "TOTAL";
+    ligneEntete.appendChild(totalEntete);
+    entete.appendChild(ligneEntete);
+
+    function caseDuree(secondes, signalee) {
+      var td = document.createElement("td");
+      td.className = "duree";
+      if (signalee) {
+        td.classList.add("signalee");
+        td.title = "Plage signalée : voir les points d'attention.";
+      } else if (!secondes) {
+        td.classList.add("nulle");
+      }
+      td.textContent = formaterDuree(secondes);
+      return td;
+    }
+
+    var corps = document.createElement("tbody");
+    var visibles = 0;
+    resume.agents.forEach(function (agent) {
+      if (filtre && normaliser(agent.identite.join(" ")).indexOf(filtre) === -1) {
+        return;
+      }
+      var ligne = document.createElement("tr");
+      if (visibles % 2 === 1) {
+        ligne.className = "alterne";
+      }
+      visibles += 1;
+      agent.identite.forEach(function (valeur, indice) {
+        ligne.appendChild(caseIdentite(valeur, indice, colle, "row"));
+      });
+      agent.durees.forEach(function (secondes, indice) {
+        ligne.appendChild(caseDuree(secondes, marques[agent.cle + "\u0000" + resume.statuts[indice]] === true));
+      });
+      var total = document.createElement("td");
+      total.className = "duree total";
+      total.textContent = formaterDuree(agent.total);
+      ligne.appendChild(total);
+      corps.appendChild(ligne);
+    });
+
+    var ligneTotale = document.createElement("tr");
+    ligneTotale.className = "totale";
+    resume.entetes_identite.forEach(function (libelle, indice) {
+      ligneTotale.appendChild(caseIdentite(indice === colle ? "TOTAL" : "", indice, colle, "row"));
+    });
+    resume.totaux_statuts.forEach(function (secondes) {
+      ligneTotale.appendChild(caseDuree(secondes, false));
+    });
+    var totalGeneral = document.createElement("td");
+    totalGeneral.className = "duree total";
+    totalGeneral.textContent = formaterDuree(resume.total_general);
+    ligneTotale.appendChild(totalGeneral);
+    corps.appendChild(ligneTotale);
+
+    tableau.appendChild(entete);
+    tableau.appendChild(corps);
+
+    if (colle > 0) {
+      // Décalage de la colonne des noms sur grand écran : la largeur de la colonne qui la précède.
+      tableau.style.setProperty("--largeur-premiere",
+        Math.round(tableau.rows[0].cells[0].getBoundingClientRect().width * 100) / 100 + "px");
+    }
+
+    els.compteur.textContent = filtre ?
+      (visibles === 1 ? "1 collaborateur trouvé sur " + resume.agents.length :
+        visibles + " collaborateurs trouvés sur " + resume.agents.length) :
+      resume.agents.length + " collaborateurs";
+    if (filtre && !visibles) {
+      els.compteur.textContent = "Aucun collaborateur ne correspond à ce filtre.";
+    }
+  }
+
+  // --- Événements ----------------------------------------------------------------
+
+  els.zone.addEventListener("click", function () {
+    els.fichier.click();
+  });
+
+  els.zone.addEventListener("keydown", function (evenement) {
+    if (evenement.key === "Enter" || evenement.key === " ") {
+      evenement.preventDefault();
+      els.fichier.click();
+    }
+  });
+
+  ["dragenter", "dragover"].forEach(function (nom) {
+    els.zone.addEventListener(nom, function (evenement) {
+      evenement.preventDefault();
+      els.zone.classList.add("survol");
+    });
+  });
+
+  ["dragleave", "drop"].forEach(function (nom) {
+    els.zone.addEventListener(nom, function (evenement) {
+      evenement.preventDefault();
+      if (nom === "drop" || !els.zone.contains(evenement.relatedTarget)) {
+        els.zone.classList.remove("survol");
+      }
+    });
+  });
+
+  // Un fichier déposé hors de la zone ne doit pas remplacer la page.
+  ["dragover", "drop"].forEach(function (nom) {
+    document.addEventListener(nom, function (evenement) {
+      evenement.preventDefault();
+    });
+  });
+
+  els.zone.addEventListener("drop", function (evenement) {
+    var fichiers = evenement.dataTransfer && evenement.dataTransfer.files;
+    if (fichiers && fichiers.length) {
+      choisirFichier(fichiers[0]);
+    }
+  });
+
+  els.fichier.addEventListener("change", function () {
+    var fichier = this.files && this.files[0];
+    this.value = "";                           // le même fichier peut être choisi à nouveau
+    if (fichier) {
+      choisirFichier(fichier);
+    }
+  });
+
+  els.ordre.addEventListener("change", function () {
+    demanderConversion(false);
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="duree"]'), function (choix) {
+    choix.addEventListener("change", function () {
+      demanderConversion(false);
+    });
+  });
+
+  els.recherche.addEventListener("input", afficherTableau);
+})();
+</script>
+</body>
+</html>

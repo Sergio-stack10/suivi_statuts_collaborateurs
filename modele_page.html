@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suivi des statuts des collaborateurs</title>
+<meta name="description" content="Convertit une extraction d'activités en tableau de suivi des statuts des collaborateurs, directement dans le navigateur, et produit un classeur Excel.">
+<style>
+  :root {
+    --primaire: #1b2a4a;
+    --primaire-survol: #243762;
+    --primaire-clair: #d6e4f0;
+    --filet: #e9e9e8;
+    --bandeau: #f7f7f5;
+    --texte: #1b1b1b;
+    --texte-attenu: #6b6963;
+    --attention: #d4820a;
+    --attention-texte: #9a5600;
+    --attention-fond: #fff8ec;
+    --negatif: #c0392b;
+    --negatif-texte: #6b211a;
+    --negatif-fond: #fdf3f2;
+    --fond: #f4f5f7;
+    --carte: #ffffff;
+    --bordure: #dfe3e8;
+    --contour: #9db2cc;
+  }
+
+  * { box-sizing: border-box; }
+
+  [hidden] { display: none !important; }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: clamp(1rem, 0.95rem + 0.2vw, 1.0625rem);
+    line-height: 1.5;
+    color: var(--texte);
+    background: var(--fond);
+  }
+
+  .entete {
+    background: var(--primaire);
+    color: #fff;
+    padding: clamp(1.25rem, 4vw, 2.5rem) clamp(1rem, 4vw, 2rem);
+  }
+
+  .entete h1 {
+    margin: 0;
+    font-size: clamp(1.375rem, 1rem + 2.2vw, 2.25rem);
+    line-height: 1.2;
+  }
+
+  .entete p {
+    margin: 0.5rem 0 0;
+    max-width: 72ch;
+  }
+
+  main {
+    max-width: 96rem;
+    margin: 0 auto;
+    padding: clamp(1rem, 3vw, 2rem);
+    display: grid;
+    gap: 1.25rem;
+  }
+
+  .carte {
+    min-width: 0;
+    background: var(--carte);
+    border: 1px solid var(--bordure);
+    border-radius: 0.75rem;
+    padding: clamp(1rem, 3vw, 1.75rem);
+  }
+
+  .carte h2 {
+    margin: 0 0 1rem;
+    font-size: clamp(1.125rem, 1rem + 0.5vw, 1.375rem);
+    line-height: 1.3;
+    color: var(--primaire);
+  }
+
+  h3 {
+    margin: 0 0 0.75rem;
+    font-size: 1.0625rem;
+    color: var(--primaire);
+  }
+
+  /* --- 1. Dépôt du fichier -------------------------------------------------- */
+
+  .zone-depot {
+    display: block;
+    width: 100%;
+    border: 2px dashed var(--contour);
+    border-radius: 0.75rem;
+    padding: clamp(1.25rem, 4vw, 2.5rem) 1rem;
+    text-align: center;
+    background: #f8fafc;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    transition: border-color 0.15s, background-color 0.15s;
+  }
+
+  .zone-depot:hover,
+  .zone-depot:focus-visible,
+  .zone-depot.survol {
+    border-color: var(--primaire);
+    background: #eef3f9;
+  }
+
+  .zone-depot:focus-visible { outline: 3px solid var(--contour); outline-offset: 2px; }
+
+  .zone-depot svg {
+    width: 2.5rem;
+    height: 2.5rem;
+    color: var(--primaire);
+  }
+
+  .zone-depot p { margin: 0.5rem 0 0; }
+
+  .zone-depot .aide { color: var(--texte-attenu); font-size: 0.9375rem; }
+
+  .fichier-choisi {
+    margin: 0.75rem 0 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* --- 2. Réglages ---------------------------------------------------------- */
+
+  .reglages {
+    margin: 1.5rem 0 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+
+  .reglages legend {
+    padding: 0;
+    margin-bottom: 1rem;
+    font-size: clamp(1.125rem, 1rem + 0.5vw, 1.375rem);
+    font-weight: 600;
+    color: var(--primaire);
+  }
+
+  .champs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem 2rem;
+  }
+
+  .champ {
+    flex: 1 1 16rem;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .champ > label,
+  .champ > .libelle {
+    font-weight: 600;
+    font-size: 0.9375rem;
+  }
+
+  select {
+    font: inherit;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--contour);
+    border-radius: 0.5rem;
+    background: #fff;
+    color: var(--texte);
+    max-width: 100%;
+    min-height: 2.75rem;
+  }
+
+  select:focus-visible,
+  input:focus-visible {
+    outline: 3px solid var(--contour);
+    outline-offset: 1px;
+  }
+
+  .choix {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    min-height: 2.75rem;
+    align-items: center;
+  }
+
+  .choix label {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    cursor: pointer;
+  }
+
+  .choix input {
+    margin: 0;
+    width: 1.1rem;
+    height: 1.1rem;
+    accent-color: var(--primaire);
+    flex: none;
+  }
+
+  /* --- Messages d'état et d'erreur ------------------------------------------ */
+
+  .etat {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0;
+    padding: 0 0.25rem;
+    color: var(--texte-attenu);
+  }
+
+  .ventilateur {
+    display: none;
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    border: 3px solid var(--contour);
+    border-top-color: var(--primaire);
+    border-radius: 50%;
+    animation: tourner 0.9s linear infinite;
+  }
+
+  .etat.en-cours .ventilateur { display: inline-block; }
+
+  @keyframes tourner { to { transform: rotate(360deg); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ventilateur { animation-duration: 2.4s; }
+    .zone-depot { transition: none; }
+  }
+
+  .alerte {
+    border-left: 4px solid var(--negatif);
+    background: var(--negatif-fond);
+    color: var(--negatif-texte);
+    padding: 0.9rem 1.1rem;
+    border-radius: 0.5rem;
+    overflow-wrap: anywhere;
+  }
+
+  .alerte p { margin: 0; }
+
+  .alerte summary { color: var(--negatif-texte); }
+
+  .alerte pre {
+    margin: 0.5rem 0 0;
+    padding: 0.5rem 0.75rem;
+    max-height: 18rem;
+    overflow: auto;
+    background: #fff;
+    border: 1px solid #f0cbc5;
+    border-radius: 0.375rem;
+    font-size: 0.8125rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* --- 3. Résultats ---------------------------------------------------------- */
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.25rem;
+    margin: 0 0 1rem;
+  }
+
+  .bouton {
+    font: inherit;
+    font-weight: 600;
+    color: #fff;
+    background: var(--primaire);
+    border: 0;
+    border-radius: 0.5rem;
+    padding: 0.7rem 1.2rem;
+    min-height: 2.75rem;
+    cursor: pointer;
+  }
+
+  .bouton:hover:not(:disabled) { background: var(--primaire-survol); }
+  .bouton:disabled { opacity: 0.45; cursor: not-allowed; }
+  .bouton:focus-visible { outline: 3px solid var(--contour); outline-offset: 2px; }
+
+  .source {
+    color: var(--texte-attenu);
+    font-size: 0.9375rem;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+
+  .resume {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    gap: 0.75rem;
+    margin: 0 0 1.25rem;
+  }
+
+  .chiffre-carte {
+    background: #f8fafc;
+    border: 1px solid var(--bordure);
+    border-radius: 0.625rem;
+    padding: 0.75rem 1rem;
+    min-width: 0;
+  }
+
+  .chiffre-carte b {
+    display: block;
+    font-size: clamp(1.375rem, 1.1rem + 1vw, 1.875rem);
+    line-height: 1.25;
+    color: var(--primaire);
+    overflow-wrap: anywhere;
+  }
+
+  .chiffre-carte.attention b { color: var(--attention-texte); }
+
+  .chiffre-carte span { color: var(--texte-attenu); font-size: 0.875rem; }
+
+  .points {
+    margin: 0 0 1.25rem;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 0.6rem;
+  }
+
+  .point {
+    border-left: 4px solid var(--attention);
+    background: var(--attention-fond);
+    padding: 0.6rem 0.9rem;
+    border-radius: 0.375rem;
+    overflow-wrap: anywhere;
+  }
+
+  .point p { margin: 0.15rem 0 0; }
+  .point p:first-child { margin-top: 0; }
+  .point .precision { color: var(--texte-attenu); font-size: 0.9375rem; }
+
+  .point-aucun {
+    border-left-color: var(--positif, #1b7d46);
+    background: #f2f8f4;
+  }
+
+  details {
+    border: 1px solid var(--bordure);
+    border-radius: 0.625rem;
+    padding: 0.75rem 1rem;
+    margin: 0 0 1.25rem;
+    background: #fff;
+  }
+
+  summary { cursor: pointer; font-weight: 600; color: var(--primaire); }
+
+  .recherche {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin: 0 0 0.75rem;
+  }
+
+  .recherche label { font-weight: 600; font-size: 0.9375rem; }
+
+  .recherche input {
+    font: inherit;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--contour);
+    border-radius: 0.5rem;
+    flex: 1 1 14rem;
+    min-width: 0;
+    max-width: 28rem;
+  }
+
+  .compteur { color: var(--texte-attenu); font-size: 0.9375rem; }
+
+  /* --- Tableaux -------------------------------------------------------------- */
+
+  .tableau-defilant {
+    overflow: auto;
+    max-height: 70vh;
+    border: 1px solid var(--filet);
+    border-radius: 0.5rem;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  table.chiffres {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9375rem;
+  }
+
+  table.chiffres th,
+  table.chiffres td {
+    padding: 0.4rem 0.7rem;
+    border-bottom: 1px solid var(--filet);
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+
+  table.chiffres thead th {
+    background: var(--bandeau);
+    color: var(--texte);
+    font-weight: 600;
+  }
+
+  table.chiffres tbody th { font-weight: 400; color: var(--texte-attenu); }
+
+  table.suivi {
+    --decalage-colle: 0px;
+    border-collapse: separate;
+    border-spacing: 0;
+    white-space: nowrap;
+    font-size: 0.9375rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  table.suivi th,
+  table.suivi td {
+    padding: 0.45rem 0.7rem;
+    border-bottom: 1px solid var(--filet);
+    text-align: left;
+    vertical-align: top;
+    background: transparent;
+  }
+
+  table.suivi tr.alterne { background: var(--bandeau); }
+
+  table.suivi thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--primaire);
+    color: #fff;
+    font-weight: 600;
+  }
+
+  /* Colonne des noms (et colonne qui la précède sur grand écran) fixées lors du défilement. */
+  table.suivi .colle,
+  table.suivi .colle-avant {
+    position: sticky;
+    left: var(--decalage-colle);
+    z-index: 2;
+    background: #fff;
+    box-shadow: 1px 0 0 var(--filet), 0.4rem 0 0.6rem -0.4rem rgba(27, 42, 74, 0.35);
+  }
+
+  table.suivi .colle-avant { left: 0; }
+
+  table.suivi thead .colle,
+  table.suivi thead .colle-avant { z-index: 4; background: var(--primaire); }
+
+  table.suivi tr.alterne .colle,
+  table.suivi tr.alterne .colle-avant { background: var(--bandeau); }
+
+  table.suivi th.colle {
+    min-width: 9rem;
+    max-width: clamp(9rem, 42vw, 18rem);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  table.suivi th.duree,
+  table.suivi td.duree { text-align: right; }
+
+  table.suivi td.nulle { color: var(--texte-attenu); }
+
+  table.suivi td.signalee {
+    color: var(--attention-texte);
+    font-weight: 600;
+    text-decoration: underline dotted;
+  }
+
+  table.suivi th.total,
+  table.suivi td.total {
+    background: var(--primaire-clair);
+    color: var(--primaire);
+    font-weight: 600;
+  }
+
+  table.suivi tr.totale th,
+  table.suivi tr.totale td {
+    border-top: 2px solid var(--primaire);
+    border-bottom: 0;
+    font-weight: 600;
+    background: #fff;
+  }
+
+  table.suivi tr.totale th.colle,
+  table.suivi tr.totale td.total { background: var(--primaire-clair); }
+
+  /* Survol d'une ligne : la colonne fixée suit. */
+  table.suivi tbody tr:hover th,
+  table.suivi tbody tr:hover td { background: #eef3f9; }
+  table.suivi tbody tr:hover th.total,
+  table.suivi tbody tr:hover td.total { background: var(--primaire-clair); }
+
+  /* En dessous de 75 rem de large, seule la colonne des noms reste fixée : la colonne qui la
+     précède défile normalement et passe dessous. */
+  @media (max-width: 74.99rem) {
+    table.suivi tbody .colle-avant {
+      position: static;
+      box-shadow: none;
+    }
+  }
+
+  .legende {
+    margin: 0.6rem 0 0;
+    color: var(--texte-attenu);
+    font-size: 0.875rem;
+  }
+
+  .legende .signalee {
+    color: var(--attention-texte);
+    font-weight: 600;
+    text-decoration: underline dotted;
+  }
+
+  .pied {
+    max-width: 96rem;
+    margin: 0 auto;
+    padding: 0 clamp(1rem, 3vw, 2rem) 2rem;
+    color: var(--texte-attenu);
+    font-size: 0.875rem;
+  }
+
+  .pied p { margin: 0.5rem 0 0; max-width: 90ch; }
+
+  @media (max-width: 640px) {
+    .actions .bouton { width: 100%; }
+    .tableau-defilant { max-height: 65vh; }
+  }
+</style>
+</head>
+<body>
+
+<header class="entete">
+  <h1>Suivi des statuts des collaborateurs</h1>
+  <p>Déposez une extraction d'activités pour obtenir le tableau de suivi : une ligne par collaborateur, une colonne par statut, la durée passée dans chaque statut au format hh:mm:ss, puis le classeur Excel correspondant.</p>
+</header>
+
+<main>
+
+  <section class="carte" aria-labelledby="titre-depot">
+    <h2 id="titre-depot">1. Déposer le fichier d'extraction</h2>
+    <div class="zone-depot" id="zone-depot" role="button" tabindex="0" aria-describedby="aide-depot">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <path d="M12 16V4m0 0-4 4m4-4 4 4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" stroke-linecap="round"/>
+      </svg>
+      <p><strong>Glissez le fichier ici</strong> ou cliquez pour parcourir vos dossiers</p>
+      <p class="aide" id="aide-depot">Extraction de la plateforme au format .xls, .xlsx, .csv ou .tsv. Le fichier source n'est pas modifié.</p>
+    </div>
+    <input type="file" id="fichier" accept=".xls,.xlsx,.csv,.tsv,.txt" hidden>
+    <p class="fichier-choisi" id="fichier-choisi" hidden></p>
+
+    <fieldset class="reglages">
+      <legend>2. Réglages du tableau</legend>
+      <div class="champs">
+        <div class="champ">
+          <label for="ordre">Ordre des colonnes de statuts</label>
+          <select id="ordre">
+            <option value="alpha" selected>Ordre alphabétique</option>
+            <option value="duree">Durée totale décroissante</option>
+            <option value="source">Ordre d'apparition dans le fichier</option>
+          </select>
+        </div>
+        <div class="champ">
+          <span class="libelle" id="libelle-durees">Durées dans le classeur Excel</span>
+          <div class="choix" role="radiogroup" aria-labelledby="libelle-durees">
+            <label><input type="radio" name="duree" value="heure" checked> Valeurs horaires d'Excel</label>
+            <label><input type="radio" name="duree" value="texte"> Textes hh:mm:ss</label>
+          </div>
+        </div>
+      </div>
+    </fieldset>
+  </section>
+
+  <p class="etat" id="etat" aria-live="polite">
+    <span class="ventilateur" aria-hidden="true"></span>
+    <span id="etat-texte"></span>
+  </p>
+
+  <div class="alerte" id="alerte" role="alert" hidden></div>
+
+  <section class="carte" id="resultats" aria-labelledby="titre-resultats" hidden>
+    <h2 id="titre-resultats">3. Tableau de suivi</h2>
+
+    <div class="actions">
+      <button type="button" class="bouton" id="telecharger">Télécharger le classeur Excel (.xlsx)</button>
+      <span class="source" id="source"></span>
+    </div>
+
+    <div class="resume" id="resume"></div>
+
+    <section aria-labelledby="titre-points">
+      <h3 id="titre-points">Points d'attention</h3>
+      <ul class="points" id="points"></ul>
+    </section>
+
+    <details>
+      <summary>Chiffres de la conversion</summary>
+      <div class="tableau-defilant">
+        <table class="chiffres" id="chiffres"></table>
+      </div>
+    </details>
+
+    <div class="recherche">
+      <label for="recherche">Filtrer le tableau</label>
+      <input type="search" id="recherche" placeholder="Nom, IRIS, équipe ou projet…" autocomplete="off">
+      <span class="compteur" id="compteur"></span>
+    </div>
+
+    <div class="tableau-defilant" id="defilement-tableau" tabindex="0" role="region" aria-label="Tableau de suivi, défilement horizontal et vertical">
+      <table class="suivi" id="tableau-suivi"></table>
+    </div>
+
+    <p class="legende">Durée en orange soulignée de pointillés : <span class="signalee">plage signalée</span> (voir les points d'attention). Durée nulle en gris. La ligne et la colonne TOTAL donnent les cumuls, sur l'ensemble du fichier. La colonne des noms reste affichée pendant le défilement horizontal.</p>
+  </section>
+
+</main>
+
+<footer class="pied">
+  <p>La conversion est réalisée par votre navigateur : le fichier déposé et les résultats ne sont envoyés à aucun serveur.</p>
+  <p>Le classeur téléchargé contient trois feuilles : « Suivi statuts » (le tableau ci-dessus), « Détail » (toutes les plages de statut) et « Contrôle » (les chiffres de la conversion et les points d'attention). Il s'ouvre dans Excel, LibreOffice et Google Sheets.</p>
+  <p>Le moteur de conversion (Python, environ 6 Mo, 13 Mo une fois décompressés) est téléchargé lors de la première utilisation, puis conservé dans le cache du navigateur : une connexion à Internet est nécessaire au premier usage.</p>
+</footer>
+
+<noscript>
+  <p class="alerte">Cette page a besoin de JavaScript pour convertir les fichiers. Activez JavaScript dans votre navigateur, puis rechargez la page.</p>
+</noscript>
+
+<script>
+/* Sources de l'outil Python et de son interface avec la page, incorporées en texte pour que la
+   page fonctionne seule. Écrites au format JSON : les caractères non ASCII et « < » sont codés
+   \uXXXX, pour que le navigateur ne puisse pas confondre un caractère du code avec la fin de ce
+   script. Ne pas modifier cette page à la main : elle est produite par construire_page_web.py. */
+var SOURCE_OUTIL = "/*@@OUTIL@@*/";
+var SOURCE_GLUE = "/*@@GLUE@@*/";
+</script>
+
+<script>
+/*@@MOTEUR@@*/
+
+// ============================================================================
+//  Interface de la page
+// ============================================================================
+
+(function () {
+  "use strict";
+
+  // Moteur Python (Pyodide) : environ 6 Mo transférés (13 Mo décompressés), demandés au réseau
+  // de diffusion de contenus uniquement lorsqu'un fichier est déposé, puis conservés dans le cache
+  // du navigateur.
+  var MOTEUR = "/*@@MOTEUR_URL@@*/";
+
+  function element(id) {
+    return document.getElementById(id);
+  }
+
+  var els = {
+    zone: element("zone-depot"),
+    fichier: element("fichier"),
+    fichierChoisi: element("fichier-choisi"),
+    ordre: element("ordre"),
+    etat: element("etat"),
+    etatTexte: element("etat-texte"),
+    alerte: element("alerte"),
+    resultats: element("resultats"),
+    telecharger: element("telecharger"),
+    source: element("source"),
+    resume: element("resume"),
+    titrePoints: element("titre-points"),
+    points: element("points"),
+    chiffres: element("chiffres"),
+    recherche: element("recherche"),
+    compteur: element("compteur"),
+    tableau: element("tableau-suivi")
+  };
+
+  // Fichier déposé, résumé de la dernière conversion, lien de téléchargement du classeur et
+  // numéro de la dernière demande (une demande plus récente annule l'affichage des précédentes).
+  var etat = { fichier: null, resume: null, lien: null, demande: 0 };
+
+  var moteur = creerMoteur(chargerPyodide, SOURCE_OUTIL, SOURCE_GLUE, function (texte) {
+    afficherEtat(texte, true);
+  });
+
+  // --- Chargement du moteur Python ---------------------------------------------
+
+  var promesseScript = null;
+
+  function chargerScript() {
+    if (typeof loadPyodide === "function") {
+      return Promise.resolve();
+    }
+    if (!promesseScript) {
+      promesseScript = new Promise(function (resoudre, rejeter) {
+        var script = document.createElement("script");
+        script.src = MOTEUR + "pyodide.js";
+        script.async = true;
+        script.onload = function () {
+          if (typeof loadPyodide === "function") {
+            resoudre();
+          } else {
+            promesseScript = null;
+            rejeter(erreurPage("Le moteur de conversion n'a pas pu être chargé. Vérifiez la connexion à Internet, puis déposez à nouveau le fichier."));
+          }
+        };
+        script.onerror = function () {
+          promesseScript = null;                 // un nouvel essai redemandera le script
+          rejeter(erreurPage("Le moteur de conversion n'a pas pu être téléchargé. Vérifiez la connexion à Internet, puis déposez à nouveau le fichier."));
+        };
+        document.head.appendChild(script);
+      });
+    }
+    return promesseScript;
+  }
+
+  function chargerPyodide() {
+    return chargerScript().then(function () {
+      return loadPyodide({ indexURL: MOTEUR });
+    });
+  }
+
+  function erreurPage(message) {
+    var erreur = new Error(message);
+    erreur.dePage = true;
+    return erreur;
+  }
+
+  // --- Affichage des messages ---------------------------------------------------
+
+  function afficherEtat(texte, enCours) {
+    els.etat.hidden = !texte;
+    els.etat.classList.toggle("en-cours", !!enCours);
+    els.etatTexte.textContent = texte || "";
+  }
+
+  function afficherErreur(message, detail) {
+    els.alerte.textContent = "";
+    var paragraphe = document.createElement("p");
+    paragraphe.textContent = message;
+    els.alerte.appendChild(paragraphe);
+    if (detail) {
+      var bloc = document.createElement("details");
+      var sommaire = document.createElement("summary");
+      sommaire.textContent = "Détails techniques";
+      var pre = document.createElement("pre");
+      pre.textContent = detail;
+      bloc.appendChild(sommaire);
+      bloc.appendChild(pre);
+      els.alerte.appendChild(bloc);
+    }
+    els.alerte.hidden = false;
+    els.alerte.scrollIntoView({ block: "nearest" });
+  }
+
+  function cacherErreur() {
+    els.alerte.hidden = true;
+    els.alerte.textContent = "";
+  }
+
+  // --- Petites fonctions de mise en forme ---------------------------------------
+
+  function deuxChiffres(valeur) {
+    return (valeur < 10 ? "0" : "") + valeur;
+  }
+
+  // Même présentation que l'outil et le classeur : « 08:21:40 », « 456:28:45 ».
+  function formaterDuree(secondes) {
+    var total = Math.round(secondes);
+    return deuxChiffres(Math.floor(total / 3600)) + ":" +
+      deuxChiffres(Math.floor(total / 60) % 60) + ":" + deuxChiffres(total % 60);
+  }
+
+  function formaterTaille(octets) {
+    if (octets < 1024) {
+      return octets + " octet" + (octets > 1 ? "s" : "");
+    }
+    if (octets < 1048576) {
+      return (octets / 1024).toFixed(1).replace(".", ",") + " Ko";
+    }
+    return (octets / 1048576).toFixed(1).replace(".", ",") + " Mo";
+  }
+
+  // Texte pour la recherche : minuscules et sans accents (« Élève » se retrouve par « eleve »).
+  function normaliser(texte) {
+    return texte.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  }
+
+  function nomClasseur(nom) {
+    // Même nom que celui que l'outil écrit en ligne de commande : <nom du fichier>_suivi_statuts.xlsx
+    var base = nom.replace(/\.[^.]+$/, "");
+    return (base || "extraction") + "_suivi_statuts.xlsx";
+  }
+
+  function modeDuree() {
+    var choix = document.querySelector('input[name="duree"]:checked');
+    return choix ? choix.value : "heure";
+  }
+
+  // --- Dépôt et lecture du fichier ----------------------------------------------
+
+  function choisirFichier(fichier) {
+    etat.fichier = fichier;
+    els.fichierChoisi.textContent = "";
+    els.fichierChoisi.appendChild(document.createTextNode("Fichier pris en compte : "));
+    var nom = document.createElement("strong");
+    nom.textContent = fichier.name;
+    els.fichierChoisi.appendChild(nom);
+    els.fichierChoisi.appendChild(document.createTextNode(
+      " (" + formaterTaille(fichier.size) + "). Déposez un autre fichier pour le remplacer."));
+    els.fichierChoisi.hidden = false;
+    demanderConversion(true);
+  }
+
+  function demanderConversion(nouveauFichier) {
+    var fichier = etat.fichier;
+    etat.demande += 1;
+    var numero = etat.demande;
+    cacherErreur();
+    if (!fichier) {
+      afficherEtat("");
+      return;
+    }
+    if (nouveauFichier) {
+      els.resultats.hidden = true;
+      libererClasseur();
+    }
+    els.telecharger.disabled = true;
+    fichier.arrayBuffer().then(function (tampon) {
+      var debut = Date.now();
+      return moteur.convertir(new Uint8Array(tampon), fichier.name, els.ordre.value, modeDuree())
+        .then(function (resultat) {
+          return { resultat: resultat, duree: Date.now() - debut };
+        }, function (erreur) {
+          return { echec: erreur };
+        });
+    }, function (erreur) {
+      return { echec: erreur };
+    }).then(function (issue) {
+      if (numero !== etat.demande) {
+        return;                               // une demande plus récente a pris le dessus
+      }
+      if (issue.echec) {
+        afficherEtat("");
+        var erreur = issue.echec;
+        afficherErreur(
+          erreur && erreur.dePage ? erreur.message :
+            "Le fichier n'a pas pu être converti : le moteur de conversion n'est pas disponible. Vérifiez la connexion à Internet, puis déposez à nouveau le fichier.",
+          erreur && erreur.dePage ? "" : (erreur && erreur.message) || String(erreur));
+        return;
+      }
+      if (issue.resultat.erreur) {
+        afficherEtat("");
+        afficherErreur(issue.resultat.erreur, issue.resultat.detail);
+        return;
+      }
+      conserverClasseur(issue.resultat.classeur);
+      afficherResultats(issue.resultat.resume);
+      afficherEtat("Conversion terminée en " + (issue.duree / 1000).toFixed(1).replace(".", ",") +
+        " s : " + issue.resultat.resume.agents.length + " collaborateurs, " +
+        issue.resultat.resume.statuts.length + " statuts. Le classeur Excel est prêt.", false);
+    }).catch(function (erreur) {
+      if (numero !== etat.demande) {
+        return;
+      }
+      afficherEtat("");
+      afficherErreur("Erreur inattendue pendant l'affichage du tableau.", erreur && erreur.stack);
+    });
+  }
+
+  // --- Téléchargement du classeur ------------------------------------------------
+
+  function conserverClasseur(octets) {
+    libererClasseur();
+    var classeur = new Blob([octets], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    etat.lien = URL.createObjectURL(classeur);
+    els.telecharger.disabled = false;
+  }
+
+  function libererClasseur() {
+    if (etat.lien) {
+      URL.revokeObjectURL(etat.lien);
+      etat.lien = null;
+    }
+  }
+
+  els.telecharger.disabled = true;
+
+  els.telecharger.addEventListener("click", function () {
+    if (!etat.lien || !etat.fichier) {
+      return;
+    }
+    var lien = document.createElement("a");
+    lien.href = etat.lien;
+    lien.download = nomClasseur(etat.fichier.name);
+    document.body.appendChild(lien);
+    lien.click();
+    lien.remove();
+  });
+
+  // --- Résultats -----------------------------------------------------------------
+
+  function afficherResultats(resume) {
+    etat.resume = resume;
+    els.resultats.hidden = false;
+
+    els.source.textContent = [resume.fichier, resume.periode, resume.format_libelle]
+      .filter(function (texte) { return texte; }).join(" — ");
+
+    els.resume.textContent = "";
+    [
+      ["Collaborateurs", String(resume.agents.length), false],
+      ["Statuts", String(resume.statuts.length), false],
+      ["Durée totale", formaterDuree(resume.total_general), false],
+      ["Points d'attention", String(resume.points.length), resume.points.length > 0]
+    ].forEach(function (carte) {
+      var bloc = document.createElement("div");
+      bloc.className = carte[2] ? "chiffre-carte attention" : "chiffre-carte";
+      var valeur = document.createElement("b");
+      valeur.textContent = carte[1];
+      bloc.appendChild(valeur);
+      var libelle = document.createElement("span");
+      libelle.textContent = carte[0];
+      bloc.appendChild(libelle);
+      els.resume.appendChild(bloc);
+    });
+
+    afficherPoints(resume.points);
+    afficherChiffres(resume.chiffres);
+    afficherTableau();
+  }
+
+  function afficherPoints(points) {
+    els.titrePoints.textContent = "Points d'attention" + (points.length ? " (" + points.length + ")" : "");
+    els.points.textContent = "";
+    if (!points.length) {
+      var aucun = document.createElement("li");
+      aucun.className = "point point-aucun";
+      aucun.textContent = "Aucun point d'attention : toutes les lignes du fichier source ont été comptabilisées et les durées sont cohérentes avec les heures de début et de fin.";
+      els.points.appendChild(aucun);
+      return;
+    }
+    points.forEach(function (point) {
+      var item = document.createElement("li");
+      item.className = "point";
+
+      var titre = document.createElement("p");
+      var libelle = document.createElement("strong");
+      libelle.textContent = point.libelle;
+      titre.appendChild(libelle);
+      item.appendChild(titre);
+
+      // Mêmes renseignements que la feuille « Contrôle » du classeur.
+      var morceaux = [];
+      if (point.nom) { morceaux.push(point.nom); }
+      if (point.iris_id) { morceaux.push("IRIS ID " + point.iris_id); }
+      if (point.numero) { morceaux.push("ligne " + point.numero); }
+      if (point.date) { morceaux.push(point.date); }
+      if (point.statut) { morceaux.push(point.statut); }
+      if (point.debut || point.fin) { morceaux.push(point.debut + " → " + point.fin + " (" + point.duree + ")"); }
+      var qui = document.createElement("p");
+      qui.textContent = morceaux.join(" — ");
+      item.appendChild(qui);
+
+      var precision = document.createElement("p");
+      precision.className = "precision";
+      precision.textContent = point.precision;
+      item.appendChild(precision);
+
+      els.points.appendChild(item);
+    });
+  }
+
+  function afficherChiffres(chiffres) {
+    var tableau = els.chiffres;
+    tableau.textContent = "";
+    var entete = document.createElement("thead");
+    var ligneEntete = document.createElement("tr");
+    ["Rubrique", "Valeur"].forEach(function (libelle) {
+      var th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = libelle;
+      ligneEntete.appendChild(th);
+    });
+    entete.appendChild(ligneEntete);
+
+    var corps = document.createElement("tbody");
+    chiffres.forEach(function (chiffre) {
+      var ligne = document.createElement("tr");
+      var th = document.createElement("th");
+      th.scope = "row";
+      th.textContent = chiffre.libelle;
+      ligne.appendChild(th);
+      var td = document.createElement("td");
+      td.textContent = chiffre.valeur;
+      ligne.appendChild(td);
+      corps.appendChild(ligne);
+    });
+    tableau.appendChild(entete);
+    tableau.appendChild(corps);
+  }
+
+  // Colonne fixée : celle des noms de collaborateurs (en deuxième position dans ce fichier),
+  // ou la première si le fichier n'en comporte pas.
+  function indiceColonneCollee(entetes) {
+    var indice = entetes.indexOf("Collaborateur");
+    return indice === 0 || indice === 1 ? indice : 0;
+  }
+
+  function caseIdentite(valeur, indice, colle, portee) {
+    var case_ = document.createElement("th");
+    case_.scope = portee;
+    if (indice === colle) {
+      case_.classList.add("colle");
+    } else if (indice < colle) {
+      case_.classList.add("colle-avant");
+    }
+    case_.textContent = valeur;
+    return case_;
+  }
+
+  function afficherTableau() {
+    var resume = etat.resume;
+    var filtre = normaliser(els.recherche.value.trim());
+    var colle = indiceColonneCollee(resume.entetes_identite);
+    var tableau = els.tableau;
+    tableau.textContent = "";
+    tableau.classList.toggle("avec-avant", colle > 0);
+
+    var marques = {};
+    resume.marques.forEach(function (marque) {
+      marques[marque[0] + "\u0000" + marque[1]] = true;
+    });
+
+    var entete = document.createElement("thead");
+    var ligneEntete = document.createElement("tr");
+    resume.entetes_identite.forEach(function (libelle, indice) {
+      ligneEntete.appendChild(caseIdentite(libelle, indice, colle, "col"));
+    });
+    resume.statuts.forEach(function (statut) {
+      var th = document.createElement("th");
+      th.scope = "col";
+      th.className = "duree";
+      th.textContent = statut;
+      ligneEntete.appendChild(th);
+    });
+    var totalEntete = document.createElement("th");
+    totalEntete.scope = "col";
+    totalEntete.className = "duree total";
+    totalEntete.textContent = "TOTAL";
+    ligneEntete.appendChild(totalEntete);
+    entete.appendChild(ligneEntete);
+
+    function caseDuree(secondes, signalee) {
+      var td = document.createElement("td");
+      td.className = "duree";
+      if (signalee) {
+        td.classList.add("signalee");
+        td.title = "Plage signalée : voir les points d'attention.";
+      } else if (!secondes) {
+        td.classList.add("nulle");
+      }
+      td.textContent = formaterDuree(secondes);
+      return td;
+    }
+
+    var corps = document.createElement("tbody");
+    var visibles = 0;
+    resume.agents.forEach(function (agent) {
+      if (filtre && normaliser(agent.identite.join(" ")).indexOf(filtre) === -1) {
+        return;
+      }
+      var ligne = document.createElement("tr");
+      if (visibles % 2 === 1) {
+        ligne.className = "alterne";
+      }
+      visibles += 1;
+      agent.identite.forEach(function (valeur, indice) {
+        ligne.appendChild(caseIdentite(valeur, indice, colle, "row"));
+      });
+      agent.durees.forEach(function (secondes, indice) {
+        ligne.appendChild(caseDuree(secondes, marques[agent.cle + "\u0000" + resume.statuts[indice]] === true));
+      });
+      var total = document.createElement("td");
+      total.className = "duree total";
+      total.textContent = formaterDuree(agent.total);
+      ligne.appendChild(total);
+      corps.appendChild(ligne);
+    });
+
+    var ligneTotale = document.createElement("tr");
+    ligneTotale.className = "totale";
+    resume.entetes_identite.forEach(function (libelle, indice) {
+      ligneTotale.appendChild(caseIdentite(indice === colle ? "TOTAL" : "", indice, colle, "row"));
+    });
+    resume.totaux_statuts.forEach(function (secondes) {
+      ligneTotale.appendChild(caseDuree(secondes, false));
+    });
+    var totalGeneral = document.createElement("td");
+    totalGeneral.className = "duree total";
+    totalGeneral.textContent = formaterDuree(resume.total_general);
+    ligneTotale.appendChild(totalGeneral);
+    corps.appendChild(ligneTotale);
+
+    tableau.appendChild(entete);
+    tableau.appendChild(corps);
+
+    if (colle > 0) {
+      // Décalage de la colonne des noms sur grand écran : la largeur de la colonne qui la précède.
+      tableau.style.setProperty("--largeur-premiere",
+        Math.round(tableau.rows[0].cells[0].getBoundingClientRect().width * 100) / 100 + "px");
+    }
+
+    els.compteur.textContent = filtre ?
+      (visibles === 1 ? "1 collaborateur trouvé sur " + resume.agents.length :
+        visibles + " collaborateurs trouvés sur " + resume.agents.length) :
+      resume.agents.length + " collaborateurs";
+    if (filtre && !visibles) {
+      els.compteur.textContent = "Aucun collaborateur ne correspond à ce filtre.";
+    }
+  }
+
+  // --- Événements ----------------------------------------------------------------
+
+  els.zone.addEventListener("click", function () {
+    els.fichier.click();
+  });
+
+  els.zone.addEventListener("keydown", function (evenement) {
+    if (evenement.key === "Enter" || evenement.key === " ") {
+      evenement.preventDefault();
+      els.fichier.click();
+    }
+  });
+
+  ["dragenter", "dragover"].forEach(function (nom) {
+    els.zone.addEventListener(nom, function (evenement) {
+      evenement.preventDefault();
+      els.zone.classList.add("survol");
+    });
+  });
+
+  ["dragleave", "drop"].forEach(function (nom) {
+    els.zone.addEventListener(nom, function (evenement) {
+      evenement.preventDefault();
+      if (nom === "drop" || !els.zone.contains(evenement.relatedTarget)) {
+        els.zone.classList.remove("survol");
+      }
+    });
+  });
+
+  // Un fichier déposé hors de la zone ne doit pas remplacer la page.
+  ["dragover", "drop"].forEach(function (nom) {
+    document.addEventListener(nom, function (evenement) {
+      evenement.preventDefault();
+    });
+  });
+
+  els.zone.addEventListener("drop", function (evenement) {
+    var fichiers = evenement.dataTransfer && evenement.dataTransfer.files;
+    if (fichiers && fichiers.length) {
+      choisirFichier(fichiers[0]);
+    }
+  });
+
+  els.fichier.addEventListener("change", function () {
+    var fichier = this.files && this.files[0];
+    this.value = "";                           // le même fichier peut être choisi à nouveau
+    if (fichier) {
+      choisirFichier(fichier);
+    }
+  });
+
+  els.ordre.addEventListener("change", function () {
+    demanderConversion(false);
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="duree"]'), function (choix) {
+    choix.addEventListener("change", function () {
+      demanderConversion(false);
+    });
+  });
+
+  els.recherche.addEventListener("input", afficherTableau);
+})();
+</script>
+</body>
+</html>
